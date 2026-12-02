@@ -72,7 +72,7 @@ body{overflow-wrap:break-word}
 .tcopy h1{font-size:40px}
 
 /* ---------- postura ---------- */
-.pstage{width:100%;height:clamp(110px,20vh,160px);display:block;flex:none;border:2px solid var(--ink);padding:6px}
+.pstage{width:100%;flex:1 1 auto;min-height:150px;display:block;border:2px solid var(--ink);padding:8px}
 .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:none}
 .opt{border:2px solid var(--ink);background:var(--lcd);padding:9px 10px;text-align:left;display:flex;flex-direction:column;gap:5px;min-height:104px;border-radius:0}
 .opt b{font-family:var(--pixel);font-weight:400;font-size:28px;line-height:.9}
@@ -151,7 +151,7 @@ body{overflow-wrap:break-word}
         <div class="head"><span>Prima di cominciare</span><span class="cnt" id="pcnt"></span></div>
         <h2 id="ptitle">Come ascolti?</h2>
         <p class="txt">Lo scegli una volta sola. La forma ti dà uno strumento e ti segue fino alla mappa.</p>
-        <svg class="pstage" id="pstage" viewBox="0 0 160 100" role="img" aria-label="Cuscino e cono, si accendono a turno"></svg>
+        <svg class="pstage" id="pstage" viewBox="24 18 132 194" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Un omino: seduto sul cuscino ascolta tutto intorno, in piedi porta il cono all'orecchio"></svg>
         <div class="opts" role="group" aria-label="Postura d'ascolto">
           <button class="opt" type="button" data-v="cuscino" aria-pressed="false"><b>Cuscino</b><span>ti siedi, ascolti tutto intorno</span><span class="ins">→ pianoforte</span></button>
           <button class="opt" type="button" data-v="cono" aria-pressed="false"><b>Cono</b><span>resti in piedi, ascolti in una direzione</span><span class="ins">→ corno</span></button>
@@ -460,6 +460,33 @@ class Voice {
     this.src.playbackRate.setTargetAtTime(p.rate, now, 0.03); this.g.gain.setTargetAtTime(this.base*p.gain, now, 0.03); }
   stop(){ this.dead = true; try { this.src && this.src.stop(); } catch (e) {} [this.g, this.wet].forEach((n) => { try { n && n.disconnect(); } catch (e) {} }); }
 }
+/* Suoni dei tasti dal prototipo v2, molto piano. Tacciono mentre si registra (il microfono li sentirebbe)
+   e mentre la traccia suona, per non coprire l'ascolto. */
+const SFX = (() => {
+  let g = null, nb = null;
+  function out(){ const c = ac(); if (!g){ g = c.createGain(); g.gain.value = 0.018; g.connect(c.destination); } return c; }
+  function quiet(){ return (REC && REC.on) || recStarting || voices.length > 0; }
+  function tone(f, dur, o){ o = o || {}; const c = out(), t0 = c.currentTime + 0.005 + (o.when || 0), osc = c.createOscillator(), e = c.createGain();
+    osc.type = o.type || 'square'; osc.frequency.setValueAtTime(f, t0); if (o.slide) osc.frequency.exponentialRampToValueAtTime(o.slide, t0 + dur);
+    e.gain.setValueAtTime(0.0001, t0); e.gain.linearRampToValueAtTime(o.vol || 0.6, t0 + 0.004); e.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(e).connect(g); osc.start(t0); osc.stop(t0 + dur + 0.03); }
+  function noise(dur, o){ o = o || {}; const c = out(), t0 = c.currentTime + 0.005, s = c.createBufferSource(), f = c.createBiquadFilter(), e = c.createGain();
+    if (!nb){ nb = c.createBuffer(1, c.sampleRate*0.1, c.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1; }
+    s.buffer = nb; f.type = 'highpass'; f.frequency.value = o.hp || 2000; e.gain.setValueAtTime(o.vol || 0.3, t0); e.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(f).connect(e).connect(g); s.start(t0); s.stop(t0 + dur + 0.02); }
+  const P = {
+    next(){ tone(880, 0.05); tone(1320, 0.07, { when: 0.05 }); },
+    select(){ tone(988, 0.04, { vol: 0.45 }); tone(1480, 0.05, { when: 0.04, vol: 0.35 }); },
+    blip(){ tone(784, 0.04, { vol: 0.4 }); },
+    tick(l){ tone(180 + (l || 0)*660, 0.03, { vol: 0.4 }); noise(0.015, { hp: 3500, vol: 0.2 }); },
+    error(){ tone(110, 0.2, { type: 'sawtooth', vol: 0.45 }); tone(104, 0.2, { vol: 0.3 }); },
+    play(){ tone(523, 0.05); tone(784, 0.08, { when: 0.05 }); },
+    stop(){ tone(784, 0.05); tone(523, 0.08, { when: 0.05 }); },
+    boot(){ [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.07, { when: 0.06*i, vol: 0.4 })); },
+    done(){ [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.09, { when: 0.07*i, vol: 0.5 })); }
+  };
+  return { play(n, a){ try { if (P[n] && !quiet()) P[n](a); } catch (e) {} } };
+})();
 let voices = [];
 function stopVoices(){ voices.forEach((v) => v.stop()); voices = []; setPlayIcon(false); }
 
@@ -519,7 +546,7 @@ function tutFrame(f){
     tutTrack.render(f, act, false); }
   if (v === 'mappa') vis.querySelectorAll('[data-m]').forEach((e) => { e.setAttribute('stroke', (f % 24) > (+e.dataset.m)*3 ? '#111' : '#E4E4DE'); });
 }
-$('tut').addEventListener('click', (e) => { if (e.target.id === 'tskip'){ e.stopPropagation(); goPost(); return; } ac(); if (tStep < TUT.length - 1) tutGo(tStep + 1); else goPost(); });
+$('tut').addEventListener('click', (e) => { if (e.target.id === 'tskip'){ e.stopPropagation(); ac(); SFX.play('next'); goPost(); return; } ac(); if (tStep === 0 && !SFX._booted){ SFX._booted = 1; SFX.play('boot'); } else SFX.play(tStep < TUT.length - 1 ? 'blip' : 'next'); if (tStep < TUT.length - 1) tutGo(tStep + 1); else goPost(); });
 
 /* ======================= 2 · POSTURA ======================= */
 /* cuscino e cono disegnati a tratto come le figure: si tracciano a scatti, il cuscino si schiaccia quando ti siedi,
@@ -527,29 +554,47 @@ $('tut').addEventListener('click', (e) => { if (e.target.id === 'tskip'){ e.stop
 /* Cuscino e cono stanno nello stesso piccolo spazio, disegnati vicini come su un Game & Watch:
    tutte le posizioni sono stampate in grigio e a turno se ne accendono alcune. Il cuscino ha due posizioni
    (normale e schiacciato), il cono tre onde che si accendono in sequenza. */
-function cushionD(q){ const top = 40 + 16*q, bot = 92, l = 46, r = 114, mid = (top + bot)/2, c = 6 + 4*q;
-  return 'M' + l + ' ' + top + ' Q80 ' + (top + c) + ' ' + r + ' ' + top + ' Q' + (r - c) + ' ' + mid + ' ' + r + ' ' + bot + ' Q80 ' + (bot - c) + ' ' + l + ' ' + bot + ' Q' + (l + c) + ' ' + mid + ' ' + l + ' ' + top + ' Z'; }
-function arc(cx, cy, r){ const a0 = -0.8, a1 = 0.8; return 'M' + (cx + r*Math.cos(a0)) + ' ' + (cy + r*Math.sin(a0)) + ' A' + r + ' ' + r + ' 0 0 1 ' + (cx + r*Math.cos(a1)) + ' ' + (cy + r*Math.sin(a1)); }
+/* Lo stesso omino in due posizioni, disegnato come una sagoma LCD da Game & Watch: tutte le posizioni sono
+   stampate in grigio e a turno se ne accendono alcune. A destra è seduto sul cuscino e ascolta tutto intorno;
+   a sinistra è in piedi e porta il cono all'orecchio come un cornetto acustico: le onde entrano nel cono. */
+function cushionD(q){ const top = 112 + 6*q, bot = 132, l = 124, r = 184, mid = (top + bot)/2, c = 5 + 3*q;
+  return 'M' + l + ' ' + top + ' Q154 ' + (top + c) + ' ' + r + ' ' + top + ' Q' + (r - c) + ' ' + mid + ' ' + r + ' ' + bot + ' Q154 ' + (bot - c) + ' ' + l + ' ' + bot + ' Q' + (l + c) + ' ' + mid + ' ' + l + ' ' + top + ' Z'; }
+function arc(cx, cy, r, a0, a1){ a0 = a0 == null ? -0.8 : a0; a1 = a1 == null ? 0.8 : a1; return 'M' + (cx + r*Math.cos(a0)) + ' ' + (cy + r*Math.sin(a0)) + ' A' + r + ' ' + r + ' 0 0 1 ' + (cx + r*Math.cos(a1)) + ' ' + (cy + r*Math.sin(a1)); }
+/* sagoma: testa piena, orecchio, arti spessi */
+function body(head, ear, limbs){ return '<circle cx="' + head[0] + '" cy="' + head[1] + '" r="8.5" class="fill"/>' + '<path d="' + arc(head[0] + 8, head[1], 4.5, -1.3, 1.3) + '" stroke-width="3"/>' + limbs.map((d) => '<path d="' + d + '" stroke-width="6.5"/>').join(''); }
 const PARTS = {
-  cushion0: '<path d="' + cushionD(0) + '"/><path d="M76 66 L84 66 M80 62 L80 70"/>',
-  cushion1: '<path d="' + cushionD(1) + '"/><path d="M76 74 L84 74 M80 70 L80 78"/>',
-  cone: '<path d="M104 12 L34 30 L104 48"/><ellipse cx="104" cy="30" rx="6" ry="18"/>',
-  w0: '<path d="' + arc(104, 30, 14) + '"/>', w1: '<path d="' + arc(104, 30, 24) + '"/>', w2: '<path d="' + arc(104, 30, 34) + '"/>'
+  // seduto sul cuscino, due posizioni della testa (dondola ascoltando)
+  sit0: body([150, 70], 1, ['M150 80 L150 106', 'M150 106 L170 106 L174 122', 'M150 86 L166 100']),
+  sit1: body([153, 72], 1, ['M151 82 L150 106', 'M150 106 L170 106 L174 122', 'M151 88 L166 100']),
+  cushion0: '<path d="' + cushionD(0) + '" stroke-width="3.6"/>',
+  cushion1: '<path d="' + cushionD(1) + '" stroke-width="3.6"/>',
+  // onde intorno alla testa: ascolto diffuso
+  d0: '<path d="' + arc(150, 70, 17, -2.5, -1.7) + '" stroke-width="3"/>', d1: '<path d="' + arc(150, 70, 17, -1.2, -0.4) + '" stroke-width="3"/>',
+  d2: '<path d="' + arc(150, 70, 17, 2.4, 3.2) + '" stroke-width="3"/>', d3: '<path d="' + arc(150, 70, 24, -2.2, -1.0) + '" stroke-width="3"/>',
+  // in piedi con il cono all'orecchio
+  stand: body([46, 52], 1, ['M46 62 L46 98', 'M46 98 L38 132', 'M46 98 L54 132', 'M46 70 L62 62 L66 52', 'M46 72 L34 88']),
+  cone: '<path d="M58 50 L96 30 M58 54 L96 74" stroke-width="3.6"/><ellipse cx="96" cy="52" rx="5" ry="22" stroke-width="3.6"/>',
+  w0: '<path d="' + arc(96, 52, 34) + '" stroke-width="3.6"/>', w1: '<path d="' + arc(96, 52, 24) + '" stroke-width="3.6"/>', w2: '<path d="' + arc(96, 52, 14) + '" stroke-width="3.6"/>'
 };
+const ACCENT = { w0: 1, w1: 1, w2: 1, d0: 1, d1: 1, d2: 1, d3: 1 };
+/* le due posizioni stanno in diagonale e quasi si toccano, come le pose stampate sullo schermo di un Game & Watch */
+const SITKEYS = { sit0: 1, sit1: 1, cushion0: 1, cushion1: 1, d0: 1, d1: 1, d2: 1, d3: 1 };
+const place = (k, svg) => SITKEYS[k] ? '<g transform="translate(-36 72)">' + svg + '</g>' : svg;
 function drawPosture(sel, f){
-  let on = {};
-  if (REDUCED){ if (sel !== 'cono') on.cushion0 = 1; if (sel !== 'cuscino') { on.cone = 1; on.w1 = 1; } }
-  else if (!sel){ const turn = Math.floor(f/6) % 2; if (turn === 0){ on[(Math.floor(f/3) % 2) ? 'cushion1' : 'cushion0'] = 1; } else { on.cone = 1; on['w' + (f % 3)] = 1; } }
-  else if (sel === 'cuscino'){ on[(f % 8) < 2 ? 'cushion1' : 'cushion0'] = 1; }
-  else { on.cone = 1; const w = f % 4; if (w < 3) on['w' + w] = 1; }
-  let h = '<g fill="none" stroke="#E4E4DE" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">' + Object.values(PARTS).join('') + '</g>';
-  h += '<g fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">';
-  Object.keys(on).forEach((k) => { h += '<g stroke="' + (k[0] === 'w' ? '#E0532C' : '#111111') + '">' + PARTS[k] + '</g>'; });
+  const on = {}, sitting = () => { on[(f % 8) < 4 ? 'sit0' : 'sit1'] = 1; on[(f % 8) === 4 ? 'cushion1' : 'cushion0'] = 1; on['d' + (f % 4)] = 1; },
+    standing = () => { on.stand = 1; on.cone = 1; const w = f % 4; if (w < 3) on['w' + w] = 1; };   // le onde vanno verso l'orecchio
+  if (REDUCED){ if (sel !== 'cono'){ on.sit0 = 1; on.cushion0 = 1; } if (sel !== 'cuscino'){ on.stand = 1; on.cone = 1; on.w1 = 1; } }
+  else if (!sel){ if (Math.floor(f/8) % 2 === 0) sitting(); else standing(); }
+  else if (sel === 'cuscino') sitting(); else standing();
+  const css = '<style>.fill{fill:currentColor;stroke:none}</style>';
+  let h = css + '<g fill="none" stroke="#E4E4DE" color="#E4E4DE" stroke-linecap="round" stroke-linejoin="round">' + Object.keys(PARTS).map((k) => place(k, PARTS[k])).join('') + '</g>';
+  h += '<g fill="none" stroke-linecap="round" stroke-linejoin="round">';
+  Object.keys(on).forEach((k) => { const c = ACCENT[k] ? '#E0532C' : '#111111'; h += '<g stroke="' + c + '" color="' + c + '">' + place(k, PARTS[k]) + '</g>'; });
   $('pstage').innerHTML = h + '</g>';
 }
 function goPost(){ clearTimeout(tTimer); show('post'); $('pcnt').innerHTML = seg7('0/3', 15); keys(false, false, !!S.post, 'AVANTI');
   onFrame = (f) => drawPosture(S.post, f); drawPosture(S.post, 0); }
-document.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => { ac(); S.post = b.dataset.v;
+document.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => { ac(); SFX.play('select'); S.post = b.dataset.v;
   document.querySelectorAll('.opt').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
   $('pstage').setAttribute('aria-label', S.post === 'cono' ? 'Un cono che ascolta in una direzione' : 'Un cuscino per sedersi ad ascoltare');
   $('phint').textContent = 'Il tuo strumento: ' + POST[S.post].ins + '. Tocca AVANTI per confermare.';
@@ -563,7 +608,7 @@ kNext.addEventListener('pointerdown', () => { if (dis(kNext)) return; kNext.clas
     holdT = requestAnimationFrame(step); } });
 const endHold = () => { kNext.classList.remove('down'); if (holdStart > 0){ holdStart = 0; cancelAnimationFrame(holdT); $('nfill').style.width = '0'; } };
 ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => kNext.addEventListener(ev, endHold));
-kNext.addEventListener('click', (e) => { if (dis(kNext)) return;
+kNext.addEventListener('click', (e) => { if (dis(kNext)){ SFX.play('error'); return; } SFX.play(cur === 'mix' ? 'done' : 'next');
   if (cur === 'post'){ if (holdStart !== -1) startLayer(0); return; }
   if (cur === 'rec' && S.layer[flowLayer()].buf && !(REC && REC.on)) nextLayer();
   else if (cur === 'mix') goFine(); });
@@ -579,10 +624,10 @@ function startLayer(i){ layerIdx = i; const k = flowLayer(), prev = i > 0 ? KEYS
   const np = pv ? pv.n : 0, nn = nx.n;
   onFrame = (f) => { if (REDUCED){ if (pv) pv.svg.style.display = 'none'; nx.ghost(true); nx.segs(() => true); return; }
     if (pv){ pv.segs((j) => j >= f); if (f >= np){ pv.svg.style.display = 'none'; nx.ghost(true); } }
-    const g = f - np - 1; if (g < nn + 1) nx.segs((j) => j < g); else if (g < nn + 5) nx.segs(() => (g - nn) % 2 === 1); else nx.segs(() => true); };
+    const g = f - np - 1; if (g >= 1 && g <= nn) SFX.play('tick', g/nn); if (g < nn + 1) nx.segs((j) => j < g); else if (g < nn + 5) nx.segs(() => (g - nn) % 2 === 1); else nx.segs(() => true); };
   onFrame(0);
 }
-$('trans').addEventListener('click', () => goRec());
+$('trans').addEventListener('click', () => { SFX.play('blip'); goRec(); });
 
 /* ======================= 4 · REGISTRA ======================= */
 /* REC avvia, REC di nuovo ferma. La figura si disegna mentre registri: completa = 8 secondi.
@@ -646,6 +691,7 @@ async function recStart(){ const k = flowLayer(), st = S.layer[k];
   } catch (e) {
     recStarting = false; if (stream) stream.getTracks().forEach((t) => t.stop());
     const n = e && e.name;
+    SFX.play('error');
     if (n === 'NotAllowedError' || n === 'SecurityError'){ micBlocked = true; say('permesso del microfono negato: abilitalo nelle impostazioni del browser, o tocca REC per scegliere un file'); }
     else if (n === 'NotFoundError') say('nessun microfono trovato: tocca REC per scegliere un file');
     else if (n === 'NotReadableError') say('il microfono è occupato da un\'altra app: chiudila e riprova');
@@ -659,7 +705,8 @@ function recLoop(now){ if (!REC || !REC.on) return; const st = S.layer[REC.k];
   if (st.frac >= 1) recStop(); else requestAnimationFrame(recLoop); }
 function recStop(){ if (!REC || !REC.on) return; const st = S.layer[REC.k];
   REC.on = false; try { if (REC.rec.state === 'recording') REC.rec.stop(); } catch (e) {}
-  st.frac = Math.max(st.frac, 0.04); buildIcon.frac(st.frac); buildIcon.rot(st.recAng, false); drawScope($('scope'), null, null); REC = null; recUI(); }
+  st.frac = Math.max(st.frac, 0.04); buildIcon.frac(st.frac); buildIcon.rot(st.recAng, false); drawScope($('scope'), null, null); REC = null; recUI();
+  setTimeout(() => SFX.play(st.frac >= 1 ? 'done' : 'stop'), 250); }
 function recAbort(){ if (REC && REC.on){ REC.on = false; try { REC.rec.stop(); } catch (e) {} } REC = null; }
 kRec.addEventListener('click', () => { if (dis(kRec) || cur !== 'rec') return; if (REC && REC.on) recStop(); else if (micBlocked) openPicker(); else recStart(); });
 /* in alternativa al microfono: un file audio dal telefono */
@@ -677,15 +724,15 @@ pad.addEventListener('pointermove', (e) => { if (!padDown) return; padF = padPos
 ['pointerup', 'pointercancel'].forEach((ev) => pad.addEventListener(ev, () => { padDown = false; padHold = 0; drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); }));
 function padLoop(){ if (!padDown) return; padHold = clamp((performance.now() - padStill - 300)/1200, 0, 1); drawPad($('padc'), padF, L[flowLayer()].c, padHold, 0);
   if (padHold >= 1){ padDown = false; fixPad(padF); return; } requestAnimationFrame(padLoop); }
-function fixPad(f){ S.layer[flowLayer()].pad = { x: f.x, y: f.y }; padFlash = 6; if (padVoice){ padVoice.stop(); padVoice = null; } recUI(); }
+function fixPad(f){ S.layer[flowLayer()].pad = { x: f.x, y: f.y }; padFlash = 6; if (padVoice){ padVoice.stop(); padVoice = null; } recUI(); SFX.play('done'); }
 pad.addEventListener('keydown', (e) => { if (S.layer[flowLayer()].frac <= 0) return; const d = { ArrowUp: [0, -0.05], ArrowDown: [0, 0.05], ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0] }[e.key];
   if (d){ e.preventDefault(); padF = { x: clamp((padF ? padF.x : 0.5) + d[0], 0, 1), y: clamp((padF ? padF.y : 0.5) + d[1], 0, 1) }; drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); }
   if (e.key === 'Enter' && padF){ e.preventDefault(); fixPad(padF); } });
 function nextLayer(){ if (layerIdx < 2) startLayer(layerIdx + 1); else goMix(); }
 
 /* PLAY: riascolta lo strato o la traccia complessiva */
-kPlay.addEventListener('click', () => { if (dis(kPlay)) return; ac();
-  if (voices.length){ stopVoices(); return; }
+kPlay.addEventListener('click', () => { if (dis(kPlay)){ SFX.play('error'); return; } ac();
+  if (voices.length){ stopVoices(); SFX.play('stop'); return; } SFX.play('play');
   if (cur === 'rec'){ voices.push(new Voice(flowLayer(), false)); setPlayIcon(true); }
   if (cur === 'mix'){ KEYS.forEach((k) => { if (S.layer[k].buf || S.demo) voices.push(new Voice(k, true)); }); setPlayIcon(true); } });
 
@@ -710,7 +757,7 @@ function readouts(){ KEYS.forEach((k) => { const p = params(k), db = Math.round(
     smV: 'Corda bassa: tirala per il volume del soundmark.', smP: 'Corda alta: più tesa suona più acuta.' })[active]; }
 function svgPt(e){ const svg = $('track'), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
 let drag = null;
-$('track').addEventListener('pointerdown', (e) => { const p = svgPt(e), h = track.hit(p.x, p.y); if (!h) return; $('track').setPointerCapture(e.pointerId); active = h; lastHit = h;
+$('track').addEventListener('pointerdown', (e) => { const p = svgPt(e), h = track.hit(p.x, p.y); if (!h) return; $('track').setPointerCapture(e.pointerId); active = h; lastHit = h; SFX.play('select');
   const st = S.layer; drag = { x: p.x, y: p.y, phi: Math.atan2(p.y - TC[1], p.x - TC[0]), m: Object.assign({}, st.soundmark.sm) }; readouts(); track.render(frame, active, voices.length > 0); });
 $('track').addEventListener('pointermove', (e) => { if (!drag) return; const p = svgPt(e), dx = p.x - drag.x, dy = p.y - drag.y, st = S.layer;
   if (active === 'tonica'){ const T = st.tonica.ton, r = TRAYS[T.ti], phi = Math.atan2(p.y - TC[1], p.x - TC[0]); let dp = phi - drag.phi;
