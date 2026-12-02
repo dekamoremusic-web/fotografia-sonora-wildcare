@@ -155,7 +155,7 @@ button.mrow:focus-visible{outline:2px solid var(--ton);outline-offset:-2px}
         <div class="head"><span>Prima di cominciare</span><span class="cnt" id="pcnt"></span></div>
         <h2 id="ptitle">Come ascolti?</h2>
         <p class="txt">Lo scegli una volta sola. La forma ti dà uno strumento e ti segue fino alla mappa.</p>
-        <svg class="pstage" id="pstage" viewBox="24 18 132 194" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Un omino: seduto sul cuscino ascolta tutto intorno, in piedi porta il cono all'orecchio"></svg>
+        <svg class="pstage" id="pstage" viewBox="0 6 172 210" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Un omino: seduto sul cuscino ascolta tutto intorno, in piedi porta il cono all'orecchio"></svg>
         <div class="opts" role="group" aria-label="Postura d'ascolto">
           <button class="opt" type="button" data-v="cuscino" aria-pressed="false"><b>Cuscino</b><span>ti siedi, ascolti tutto intorno</span><span class="ins">→ pianoforte</span></button>
           <button class="opt" type="button" data-v="cono" aria-pressed="false"><b>Cono</b><span>resti in piedi, ascolti in una direzione</span><span class="ins">→ corno</span></button>
@@ -576,15 +576,21 @@ const LIMB = (d, w) => '<path d="' + d + '" stroke-width="' + (w || 6.5) + '"/>'
 const SEP = (x) => '<g class="sep">' + x + '</g>';
 function head(cx, cy){
   const eye = (x) => '<ellipse cx="' + x + '" cy="' + (cy - 2) + '" rx="2.5" ry="3.8" class="eye"/><path d="M' + (x + 0.4) + ' ' + (cy - 2) + ' l2.1 -1.2 a2.5 3.8 0 0 1 0 2.6 z" class="fill"/>';
-  return B(cx, cy, 13, 12.5) + B(cx + 13, cy + 1, 4.6, 6.6) + '<ellipse cx="' + (cx + 13.6) + '" cy="' + (cy + 1) + '" rx="1.5" ry="3.1" class="eye"/>' + eye(cx - 2.5) + eye(cx + 4.5)
+  const ear = (x, ix) => B(x, cy + 1, 4.6, 6.6) + '<ellipse cx="' + ix + '" cy="' + (cy + 1) + '" rx="1.5" ry="3.1" class="eye"/>';
+  return B(cx, cy, 13, 12.5) + ear(cx + 13, cx + 13.6) + ear(cx - 13, cx - 13.6) + eye(cx - 2.5) + eye(cx + 4.5)
     + '<path d="M' + (cx - 1) + ' ' + (cy + 6) + ' q3 2.6 6 0" stroke-width="1.6" class="eyestroke"/>'; }
 /* sfondo stampato, come le parti colorate fisse degli schermi Game & Watch: l'androne della SMS Rifredi,
    un albero, il terreno a tratti. Non si accende e non si spegne. */
 const BG = '<g class="bg">'
-  + '<path d="M28 206 L28 150 L40 150 L40 140 L82 140 L82 150 L94 150 L94 206 L84 206 L84 176 Q84 160 61 160 Q38 160 38 176 L38 206 Z" fill="#E0532C"/>'
-  + '<path d="M44 146 L78 146" stroke="#FBFBF8" stroke-width="2.4"/>' + [48, 54, 60, 66, 72].map((x) => '<path d="M' + x + ' 142 L' + x + ' 150" stroke="#FBFBF8" stroke-width="2"/>').join('')
-  + '<g transform="translate(6 60)"><path d="M140 74 L140 30" stroke="#0FAE0B" stroke-width="4"/><path d="M128 34 q4 -10 12 -8 q6 -10 14 -2 q8 2 4 12 q6 6 -2 12 q-2 8 -12 6 q-8 6 -14 -2 q-8 -2 -6 -10 q-6 -6 4 -8 z" fill="#0FAE0B"/></g>'
-  + [[26, 44], [52, 76], [102, 128], [136, 156]].map(([a, b]) => '<path d="M' + a + ' 209 q' + ((b - a)/4) + ' -5 ' + ((b - a)/2) + ' 0 t' + ((b - a)/2) + ' 0" stroke="#E0532C" stroke-width="3" fill="none" stroke-linecap="round"/>').join('')
+  // l'androne della SMS Rifredi: facciata con arco e finestre, in alto la terrazza con la ringhiera
+  + '<path d="M4 206 L4 112 L88 112 L88 206 L68 206 L68 176 Q68 156 46 156 Q24 156 24 176 L24 206 Z" fill="#E0532C"/>'
+  + '<path d="M2 113 L90 113" stroke="#E0532C" stroke-width="5"/><path d="M58 98 L88 98" stroke="#E0532C" stroke-width="2.6"/>' + [60, 67, 74, 81, 88].map((x) => '<path d="M' + x + ' 98 L' + x + ' 110" stroke="#E0532C" stroke-width="2.4"/>').join('')
+  + '<rect x="9" y="124" width="9" height="13" fill="#FBFBF8"/><rect x="74" y="124" width="9" height="13" fill="#FBFBF8"/>'
+  // albero sul marciapiede, a destra
+  + '<path d="M162 206 L162 134" stroke="#0FAE0B" stroke-width="4"/><path d="M148 120 q4 -10 12 -8 q6 -10 14 -2 q8 2 4 12 q6 6 -2 12 q-2 8 -12 6 q-8 6 -14 -2 q-8 -2 -6 -10 q-6 -6 4 -8 z" fill="#0FAE0B"/>'
+  // marciapiede e terreno a tratti
+  + '<path d="M0 206 L172 206" stroke="#E0532C" stroke-width="1.6"/>'
+  + [[2, 20], [92, 110], [118, 136], [146, 166]].map(([a, b]) => '<path d="M' + a + ' 212 q' + ((b - a)/4) + ' -5 ' + ((b - a)/2) + ' 0 t' + ((b - a)/2) + ' 0" stroke="#E0532C" stroke-width="3" fill="none" stroke-linecap="round"/>').join('')
   + '</g>';
 const PARTS = {
   // il cuscino è fermo; sopra, l'omino seduto alterna due pose: mani sulle ginocchia, poi una mano all'orecchio
@@ -606,7 +612,8 @@ const PARTS = {
 const ACCENT = { w0: 1, w1: 1, w2: 1, d0: 1, d1: 1, d2: 1, d3: 1 };
 /* le due posizioni stanno in diagonale e quasi si toccano, come le pose stampate sullo schermo di un Game & Watch */
 const SITKEYS = { cushion: 1, sitB: 1, armA: 1, armB: 1, sitH0: 1, sitH1: 1, d0: 1, d1: 1, d2: 1, d3: 1 };
-const place = (k, svg) => SITKEYS[k] ? '<g transform="translate(-36 72)">' + svg + '</g>' : svg;
+/* l'omino seduto sta per terra sul cuscino, quello in piedi sulla terrazza dell'androne: tutti e due poggiano su qualcosa */
+const place = (k, svg) => '<g transform="translate(' + (SITKEYS[k] ? '-34 74' : '-14 -10') + ')">' + svg + '</g>';
 function drawPosture(sel, f){
   const on = {}, sitting = () => { const ear = (f % 12) >= 6; on.cushion = 1; on.sitB = 1; on[ear ? 'armB' : 'armA'] = 1; on[ear ? 'sitH1' : 'sitH0'] = 1; on['d' + (f % 4)] = 1; },
     standing = () => { on.stand = 1; on.cone = 1; const w = f % 4; if (w < 3) on['w' + w] = 1; };   // le onde vanno verso l'orecchio
