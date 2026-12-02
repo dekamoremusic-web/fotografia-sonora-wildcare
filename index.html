@@ -110,6 +110,10 @@ body{overflow-wrap:break-word}
 .mrow{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;gap:9px;align-items:center;border-top:1px solid var(--ghost);padding:5px 0;font-size:13px}
 .mrow i{width:12px;height:12px;display:block}
 .mrow.on{font-weight:600}
+button.mrow{width:100%;background:none;border:0;border-top:1px solid var(--ghost);text-align:left;cursor:pointer;min-block-size:44px;border-radius:0;color:inherit}
+button.mrow.off{color:var(--ghost)} button.mrow.off i{background:var(--ghost)!important} button.mrow.off .seg7 .on{fill:var(--ghost)}
+button.mrow:focus-visible{outline:2px solid var(--ton);outline-offset:-2px}
+#track.locked{cursor:not-allowed}
 .mrow .v{display:flex;align-items:center;gap:4px;font-family:var(--mono);font-style:italic;font-size:11.5px;color:var(--ink2)}
 
 /* ---------- tasti a schermo, effetto pixel ---------- */
@@ -178,7 +182,7 @@ body{overflow-wrap:break-word}
         </div>
         <div class="recrow"><span id="rtime"></span><span id="rstate" aria-live="polite"></span><input type="file" id="filein" accept="audio/*" hidden></div>
         <div class="padwrap">
-          <div class="pad wait" id="pad" tabindex="0" role="application" aria-label="Superficie degli effetti: muovi il dito, poi tienilo fermo per fissare"><canvas id="padc"></canvas>
+          <div class="pad wait" id="pad" tabindex="0" role="application" aria-label="Superficie degli effetti: muovi il dito, dove lo stacchi l'effetto resta impresso"><canvas id="padc"></canvas>
           <span class="edge t" id="eT"></span><span class="edge r" id="eR"></span><span class="edge b" id="eB"></span><span class="edge l" id="eL"></span></div>
         </div>
         <div class="foot"><span id="phint2"></span><span class="chip" id="rpost" style="margin-left:auto"></span></div>
@@ -361,14 +365,18 @@ function makeTrack(svg, getState){
   svg.innerHTML = '';
   const gh = el('g', { fill: 'none', stroke: '#E4E4DE', 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
   const lt = el('g', { fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
-  const G = { tg: [], tl: [], echo: el('circle', { fill: 'none', 'stroke-width': 2, 'stroke-dasharray': '3 7', visibility: 'hidden' }, lt) };
-  TRAYS.forEach(() => { G.tg.push(el('line', {}, gh)); G.tl.push(el('line', { 'stroke-linecap': 'butt' }, lt)); });
-  G.bg = el('circle', {}, gh); G.bl = el('circle', { pathLength: 1, 'stroke-linecap': 'butt' }, lt);
-  G.sg = el('circle', {}, gh); G.sl = el('circle', { pathLength: 1, 'stroke-linecap': 'butt' }, lt);
-  G.vg = el('path', {}, gh); G.vl = el('path', { pathLength: 1 }, lt);
-  G.pg = el('path', {}, gh); G.pl = el('path', { pathLength: 1 }, lt);
+  const lay = {}; KEYS.forEach((k) => { lay[k] = [el('g', {}, gh), el('g', {}, lt)]; });
+  const [ghT, ltT] = lay.tonica, [ghS, ltS] = lay.segnale, [ghM, ltM] = lay.soundmark;
+  const G = { tg: [], tl: [], echo: el('circle', { fill: 'none', 'stroke-width': 2, 'stroke-dasharray': '3 7', visibility: 'hidden' }, ltS) };
+  TRAYS.forEach(() => { G.tg.push(el('line', {}, ghT)); G.tl.push(el('line', { 'stroke-linecap': 'butt' }, ltT)); });
+  G.bg = el('circle', {}, ghS); G.bl = el('circle', { pathLength: 1, 'stroke-linecap': 'butt' }, ltS);
+  G.sg = el('circle', {}, ghS); G.sl = el('circle', { pathLength: 1, 'stroke-linecap': 'butt' }, ltS);
+  G.vg = el('path', {}, ghM); G.vl = el('path', { pathLength: 1 }, ltM);
+  G.pg = el('path', {}, ghM); G.pl = el('path', { pathLength: 1 }, ltM);
+  let shown = { tonica: true, segnale: true, soundmark: true };
   function dash(e, a){ e.style.visibility = a <= 0.001 ? 'hidden' : ''; e.setAttribute('stroke-dasharray', a >= 0.999 ? 'none' : (a + ' 1')); }
-  function render(frame, active, playing){
+  function render(frame, active, playing, show){
+    if (show) shown = show; KEYS.forEach((k) => { lay[k].forEach((g) => { g.style.display = shown[k] ? '' : 'none'; }); });
     const st = getState(), T = st.tonica, Sg = st.segnale, Sm = st.soundmark, ink = '#111111';
     // tonica: ferma finché non la pizzichi. Il raggio toccato segue il dito (si allunga o si accorcia, la stella ruota);
     // gli altri raggi tremano un po' a caso e lampeggiano, a scatti
@@ -403,10 +411,10 @@ function makeTrack(svg, getState){
   /* quale figura è sotto il dito */
   function hit(x, y){ const st = getState(), c = [];
     /* si sceglie la figura più vicina al dito: stella, cerchi e corde si toccano in più punti */
-    if (st.segnale.frac > 0){ const dS = Math.hypot(x - SS.cx, y - SS.cy); c.push(['segS', dS < st.segnale.seg.rS ? 0 : dS - st.segnale.seg.rS]); c.push(['segB', Math.abs(Math.hypot(x - SB.cx, y - SB.cy) - st.segnale.seg.rB)]); }
-    if (st.soundmark.frac > 0) [['smV', G._pv], ['smP', G._pp]].forEach(([id, p]) => { let bd = 1e9; strSample(p).forEach(([sx, sy]) => { bd = Math.min(bd, Math.hypot(x - sx, y - sy)); }); c.push([id, bd]); });
+    if (st.segnale.frac > 0 && shown.segnale){ const dS = Math.hypot(x - SS.cx, y - SS.cy); c.push(['segS', dS < st.segnale.seg.rS ? 0 : dS - st.segnale.seg.rS]); c.push(['segB', Math.abs(Math.hypot(x - SB.cx, y - SB.cy) - st.segnale.seg.rB)]); }
+    if (st.soundmark.frac > 0 && shown.soundmark) [['smV', G._pv], ['smP', G._pp]].forEach(([id, p]) => { let bd = 1e9; strSample(p).forEach(([sx, sy]) => { bd = Math.min(bd, Math.hypot(x - sx, y - sy)); }); c.push([id, bd]); });
     let ti = -1;
-    if (st.tonica.frac > 0){ const T = st.tonica.ton; let bd = 1e9;
+    if (st.tonica.frac > 0 && shown.tonica){ const T = st.tonica.ton; let bd = 1e9;
       TRAYS.forEach((r, i) => { const L1 = r.len*T.mult[i], th = r.th + T.ang, ex = Math.cos(th), ey = Math.sin(th), t = clamp(((x - TC[0])*ex + (y - TC[1])*ey)/L1, 0, 1), dd = Math.hypot(x - (TC[0] + ex*L1*t), y - (TC[1] + ey*L1*t)); if (dd < bd){ bd = dd; ti = i; } });
       c.push(['tonica', bd - 2]); }
     c.sort((a, b) => a[1] - b[1]);
@@ -488,7 +496,7 @@ const SFX = (() => {
   return { play(n, a){ try { if (P[n] && !quiet()) P[n](a); } catch (e) {} } };
 })();
 let voices = [];
-function stopVoices(){ voices.forEach((v) => v.stop()); voices = []; setPlayIcon(false); }
+function stopVoices(){ voices.forEach((v) => v.stop()); voices = []; setPlayIcon(false); if (cur === 'mix' && typeof mixUI === 'function') mixUI(); }
 
 /* ======================= NAVIGAZIONE E TASTI ======================= */
 let cur = null, frame = 0, onFrame = null;
@@ -508,7 +516,7 @@ const TUT = [
   { t: 'Fermati in un punto qui intorno.', d: 'Scegli un posto, all\'aperto o nell\'androne della SMS Rifredi, e restaci qualche minuto. Servono il telefono e, se le hai, le cuffie.', v: 'ascolta' },
   { t: 'Ascolta lo stesso luogo tre volte.', d: 'Ogni volta cerchi un suono diverso: la tonica, il segnale, il soundmark. Ognuno ha la sua figura.', v: 'tre' },
   { t: 'Registra un suono alla volta.', d: 'Premi REC: l\'oscilloscopio mostra quello che registri e intanto si disegna la figura. Se ti fermi prima, resta incompleta.', v: 'registra' },
-  { t: 'Trasformalo con un dito.', d: 'Sulla superficie vai verso ciò che il suono ti suggerisce. Quando sei sicuro, lascia il dito fermo.', v: 'pad' },
+  { t: 'Trasformalo con un dito.', d: 'Muovi il dito sulla superficie, anche veloce, verso ciò che il suono ti suggerisce. Dove lo stacchi, l\'effetto resta impresso.', v: 'pad' },
   { t: 'Componi toccando le figure.', d: 'Alla fine le figure si incontrano. Tocca la stella, un cerchio o una corda e trascina il dito: cambi volume e altezza del suono.', v: 'mix' },
   { t: 'Lascia la tua impressione.', d: 'Come un pittore dipinge l\'IMPRESSIONE di un paesaggio, tu lasci quella che hai sentito. Poi la ritrovi sulla mappa dell\'androne.', v: 'mappa' }
 ];
@@ -538,7 +546,7 @@ function tutFrame(f){
   if (v === 'tre') vis._ic.forEach((ic, j) => { const p = (f % 36) - j*10; ic.frac(clamp(p/8, 0, 1)); });
   if (v === 'registra'){ const p = (f % 52)/44, data = new Float32Array(256); for (let i = 0; i < 256; i++) data[i] = p < 1 ? (Math.sin(i*0.21 + f)*0.18 + Math.sin(i*0.73 + f*2)*0.08)*(0.6 + 0.4*Math.sin(f*0.7)) : 0;
     drawScope(vis.querySelector('canvas'), p < 1 ? data : null, p < 1 ? '#E0532C' : null); vis._ic[0].frac(Math.min(1, p)); vis._ic[0].rot(p < 1 && !REDUCED ? f*9 : 0, p < 1); }
-  if (v === 'pad'){ const path = [[0.5, 0.85], [0.55, 0.7], [0.62, 0.55], [0.7, 0.42], [0.72, 0.35], [0.72, 0.35]], i = Math.min(path.length - 1, Math.floor((f % 40)/5)), hold = i === path.length - 1 ? clamp(((f % 40) - 25)/12, 0, 1) : 0;
+  if (v === 'pad'){ const path = [[0.5, 0.85], [0.3, 0.6], [0.6, 0.3], [0.85, 0.5], [0.4, 0.2], [0.7, 0.75], [0.72, 0.35], [0.72, 0.35]], n = f % 24, i = Math.min(path.length - 1, Math.floor(n/2)), hold = n >= 15 ? (n % 2) : 0;
     drawPad(vis.querySelector('canvas'), { x: path[i][0], y: path[i][1] }, '#BE08E2', hold, 0); }
   if (v === 'mix'){ const ph = Math.floor(f/16) % 4, act = ['tonica', 'segB', 'smP', 'segS'][ph], k = f % 16;
     const T = tutState.tonica.ton, G = tutState.segnale.seg, M = tutState.soundmark.sm;
@@ -560,33 +568,41 @@ $('tut').addEventListener('click', (e) => { if (e.target.id === 'tskip'){ e.stop
 function cushionD(q){ const top = 112 + 6*q, bot = 132, l = 124, r = 184, mid = (top + bot)/2, c = 5 + 3*q;
   return 'M' + l + ' ' + top + ' Q154 ' + (top + c) + ' ' + r + ' ' + top + ' Q' + (r - c) + ' ' + mid + ' ' + r + ' ' + bot + ' Q154 ' + (bot - c) + ' ' + l + ' ' + bot + ' Q' + (l + c) + ' ' + mid + ' ' + l + ' ' + top + ' Z'; }
 function arc(cx, cy, r, a0, a1){ a0 = a0 == null ? -0.8 : a0; a1 = a1 == null ? 0.8 : a1; return 'M' + (cx + r*Math.cos(a0)) + ' ' + (cy + r*Math.sin(a0)) + ' A' + r + ' ' + r + ' 0 0 1 ' + (cx + r*Math.cos(a1)) + ' ' + (cy + r*Math.sin(a1)); }
-/* sagoma: testa piena, orecchio, arti spessi */
-function body(head, ear, limbs){ return '<circle cx="' + head[0] + '" cy="' + head[1] + '" r="8.5" class="fill"/>' + '<path d="' + arc(head[0] + 8, head[1], 4.5, -1.3, 1.3) + '" stroke-width="3"/>' + limbs.map((d) => '<path d="' + d + '" stroke-width="6.5"/>').join(''); }
+/* Omino originale in stile cartone anni Trenta: sagoma nera piena, testa tonda con occhi a spicchio,
+   un grande orecchio, corpo a palla, braccia a tubo di gomma con mani tonde, scarpe ovali. */
+const B = (cx, cy, rx, ry) => '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" class="fill"/>';
+const LIMB = (d, w) => '<path d="' + d + '" stroke-width="' + (w || 6.5) + '"/>';
+function head(cx, cy){
+  const eye = (x) => '<ellipse cx="' + x + '" cy="' + (cy - 2) + '" rx="2.5" ry="3.8" class="eye"/><path d="M' + (x + 0.4) + ' ' + (cy - 2) + ' l2.1 -1.2 a2.5 3.8 0 0 1 0 2.6 z" class="fill"/>';
+  return B(cx, cy, 13, 12.5) + B(cx + 13, cy + 1, 4.6, 6.6) + '<ellipse cx="' + (cx + 13.6) + '" cy="' + (cy + 1) + '" rx="1.5" ry="3.1" class="eye"/>' + eye(cx - 2.5) + eye(cx + 4.5)
+    + '<path d="M' + (cx - 1) + ' ' + (cy + 6) + ' q3 2.6 6 0" stroke-width="1.6" class="eyestroke"/>'; }
 const PARTS = {
-  // seduto sul cuscino, due posizioni della testa (dondola ascoltando)
-  sit0: body([150, 70], 1, ['M150 80 L150 106', 'M150 106 L170 106 L174 122', 'M150 86 L166 100']),
-  sit1: body([153, 72], 1, ['M151 82 L150 106', 'M150 106 L170 106 L174 122', 'M151 88 L166 100']),
+  // seduto sul cuscino: corpo fermo, la testa ondeggia tra due posizioni
+  sitB: B(154, 98, 12, 13) + LIMB('M160 106 Q176 100 178 112') + B(182, 114, 7.5, 4.2) + LIMB('M148 106 Q132 100 130 112') + B(126, 114, 7.5, 4.2)
+    + LIMB('M144 92 Q136 98 136 106', 5.5) + B(136, 108, 4.5, 4.5) + LIMB('M164 92 Q172 98 172 104', 5.5) + B(172, 106, 4.5, 4.5),
+  sitH0: head(154, 72), sitH1: head(157, 74),
   cushion0: '<path d="' + cushionD(0) + '" stroke-width="3.6"/>',
   cushion1: '<path d="' + cushionD(1) + '" stroke-width="3.6"/>',
   // onde intorno alla testa: ascolto diffuso
-  d0: '<path d="' + arc(150, 70, 17, -2.5, -1.7) + '" stroke-width="3"/>', d1: '<path d="' + arc(150, 70, 17, -1.2, -0.4) + '" stroke-width="3"/>',
-  d2: '<path d="' + arc(150, 70, 17, 2.4, 3.2) + '" stroke-width="3"/>', d3: '<path d="' + arc(150, 70, 24, -2.2, -1.0) + '" stroke-width="3"/>',
-  // in piedi con il cono all'orecchio
-  stand: body([46, 52], 1, ['M46 62 L46 98', 'M46 98 L38 132', 'M46 98 L54 132', 'M46 70 L62 62 L66 52', 'M46 72 L34 88']),
-  cone: '<path d="M58 50 L96 30 M58 54 L96 74" stroke-width="3.6"/><ellipse cx="96" cy="52" rx="5" ry="22" stroke-width="3.6"/>',
-  w0: '<path d="' + arc(96, 52, 34) + '" stroke-width="3.6"/>', w1: '<path d="' + arc(96, 52, 24) + '" stroke-width="3.6"/>', w2: '<path d="' + arc(96, 52, 14) + '" stroke-width="3.6"/>'
+  d0: '<path d="' + arc(154, 72, 21, -2.6, -1.9) + '" stroke-width="3"/>', d1: '<path d="' + arc(154, 72, 21, -1.2, -0.5) + '" stroke-width="3"/>',
+  d2: '<path d="' + arc(154, 72, 21, 2.5, 3.1) + '" stroke-width="3"/>', d3: '<path d="' + arc(154, 72, 28, -2.0, -1.1) + '" stroke-width="3"/>',
+  // in piedi, il cono portato all'orecchio come un cornetto acustico
+  stand: B(46, 78, 11, 14) + LIMB('M41 90 L38 115') + LIMB('M51 90 L55 115') + B(33, 118, 7.5, 4.2) + B(60, 118, 7.5, 4.2)
+    + LIMB('M37 72 Q30 82 33 92', 5.5) + B(33, 94, 4.5, 4.5) + LIMB('M54 70 Q66 66 70 55', 5.5) + B(71, 53, 4.5, 4.5) + head(46, 46),
+  cone: '<path d="M61 44 L97 26 L97 68 L61 50 Z" class="fill"/><ellipse cx="97" cy="47" rx="5" ry="21" class="eye" stroke-width="3"/>',
+  w0: '<path d="' + arc(97, 47, 34) + '" stroke-width="3.6"/>', w1: '<path d="' + arc(97, 47, 24) + '" stroke-width="3.6"/>', w2: '<path d="' + arc(97, 47, 14) + '" stroke-width="3.6"/>'
 };
 const ACCENT = { w0: 1, w1: 1, w2: 1, d0: 1, d1: 1, d2: 1, d3: 1 };
 /* le due posizioni stanno in diagonale e quasi si toccano, come le pose stampate sullo schermo di un Game & Watch */
-const SITKEYS = { sit0: 1, sit1: 1, cushion0: 1, cushion1: 1, d0: 1, d1: 1, d2: 1, d3: 1 };
+const SITKEYS = { sitB: 1, sitH0: 1, sitH1: 1, cushion0: 1, cushion1: 1, d0: 1, d1: 1, d2: 1, d3: 1 };
 const place = (k, svg) => SITKEYS[k] ? '<g transform="translate(-36 72)">' + svg + '</g>' : svg;
 function drawPosture(sel, f){
-  const on = {}, sitting = () => { on[(f % 8) < 4 ? 'sit0' : 'sit1'] = 1; on[(f % 8) === 4 ? 'cushion1' : 'cushion0'] = 1; on['d' + (f % 4)] = 1; },
+  const on = {}, sitting = () => { on.sitB = 1; on[(f % 8) < 4 ? 'sitH0' : 'sitH1'] = 1; on[(f % 8) === 4 ? 'cushion1' : 'cushion0'] = 1; on['d' + (f % 4)] = 1; },
     standing = () => { on.stand = 1; on.cone = 1; const w = f % 4; if (w < 3) on['w' + w] = 1; };   // le onde vanno verso l'orecchio
-  if (REDUCED){ if (sel !== 'cono'){ on.sit0 = 1; on.cushion0 = 1; } if (sel !== 'cuscino'){ on.stand = 1; on.cone = 1; on.w1 = 1; } }
+  if (REDUCED){ if (sel !== 'cono'){ on.sitB = 1; on.sitH0 = 1; on.cushion0 = 1; } if (sel !== 'cuscino'){ on.stand = 1; on.cone = 1; on.w1 = 1; } }
   else if (!sel){ if (Math.floor(f/8) % 2 === 0) sitting(); else standing(); }
   else if (sel === 'cuscino') sitting(); else standing();
-  const css = '<style>.fill{fill:currentColor;stroke:none}</style>';
+  const css = '<style>.fill{fill:currentColor;stroke:none}.eye{fill:#FBFBF8}.eyestroke{stroke:#FBFBF8}</style>';
   let h = css + '<g fill="none" stroke="#E4E4DE" color="#E4E4DE" stroke-linecap="round" stroke-linejoin="round">' + Object.keys(PARTS).map((k) => place(k, PARTS[k])).join('') + '</g>';
   h += '<g fill="none" stroke-linecap="round" stroke-linejoin="round">';
   Object.keys(on).forEach((k) => { const c = ACCENT[k] ? '#E0532C' : '#111111'; h += '<g stroke="' + c + '" color="' + c + '">' + place(k, PARTS[k]) + '</g>'; });
@@ -597,7 +613,7 @@ function goPost(){ clearTimeout(tTimer); show('post'); $('pcnt').innerHTML = seg
 document.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => { ac(); SFX.play('select'); S.post = b.dataset.v;
   document.querySelectorAll('.opt').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
   $('pstage').setAttribute('aria-label', S.post === 'cono' ? 'Un cono che ascolta in una direzione' : 'Un cuscino per sedersi ad ascoltare');
-  $('phint').textContent = 'Il tuo strumento: ' + POST[S.post].ins + '. Tocca AVANTI per confermare.';
+  $('phint').textContent = 'Tocca AVANTI per continuare.';
   Object.keys(SYN).forEach((k) => delete SYN[k]); keys(false, false, true, 'AVANTI'); }));
 
 /* AVANTI va tenuto premuto per confermare la postura */
@@ -641,7 +657,7 @@ function goRec(){ const k = flowLayer(), st = S.layer[k], l = L[k]; show('rec');
   ['t', 'r', 'b', 'l'].forEach((e) => { $('e' + e.toUpperCase()).innerHTML = '<span style="width:8px;height:8px;background:' + (e === 'b' ? '#111' : l.c) + ';display:inline-block"></span>' + l.edges[e]; });
   buildIcon = makeIcon($('build'), k, l.c, 4, true); buildIcon.frac(st.frac); buildIcon.rot(st.recAng || 0, false); say('');
   padF = st.pad; drawPad($('padc'), padF, l.c, 0, 0); drawScope($('scope'), null, null);
-  onFrame = () => { if (padFlash){ padFlash--; drawPad($('padc'), padF, l.c, 0, padFlash); } };
+  onFrame = () => { if (padFlash){ padFlash--; drawPad($('padc'), padF, l.c, padFlash % 2 ? 1 : 0, 0); } };
   recUI();
 }
 function recUI(){ const k = flowLayer(), st = S.layer[k], on = !!(REC && REC.on), ready = !!st.buf && !on;
@@ -650,7 +666,7 @@ function recUI(){ const k = flowLayer(), st = S.layer[k], on = !!(REC && REC.on)
   else if (st.buf) say(st.frac >= 1 ? 'figura completa' : 'figura incompleta · REC per rifare');
   else if (!recStarting && !$('rstate').textContent) say('premi REC per registrare');
   $('pad').classList.toggle('wait', !ready);
-  $('phint2').textContent = !st.buf ? (on ? 'sto registrando' : 'prima registra il suono') : (st.pad ? 'effetto fissato · AVANTI per proseguire' : 'muovi il dito e tienilo fermo, oppure AVANTI');
+  $('phint2').textContent = !st.buf ? (on ? 'sto registrando' : 'prima registra il suono') : (st.pad ? 'effetto impresso · AVANTI per proseguire' : 'muovi il dito sulla superficie, oppure AVANTI');
   kRec.classList.toggle('rec-on', on); $('pxRec').innerHTML = pix(on ? 'stop' : 'rec'); kRec.setAttribute('aria-label', on ? 'Ferma la registrazione' : 'Registra');
   keys(cur === 'rec', ready, ready, k === 'soundmark' ? 'MIX' : 'AVANTI'); }
 /* Registrazione come nel prototipo v2: MediaRecorder per il suono, un contesto audio a parte alla frequenza nativa
@@ -715,49 +731,73 @@ $('filein').addEventListener('change', async (ev) => { const f = ev.target.files
   catch (e) { say('il file non si apre: prova WAV, MP3 o M4A'); } });
 
 /* superficie: il dito trasforma il suono; fermo per 1,5 secondi fissa l'impressione */
-let padF = null, padHold = 0, padDown = false, padAnchor = null, padStill = 0, padFlash = 0;
+/* Superficie come un kaoss pad: il dito si muove libero e veloce, il suono segue in tempo reale.
+   L'effetto è impresso di continuo: dove stacchi il dito, lì resta. */
+let padF = null, padDown = false, padFlash = 0, padTrail = [];
 const pad = $('pad');
 function padPos(e){ const r = pad.getBoundingClientRect(); return { x: clamp((e.clientX - r.left)/r.width, 0, 1), y: clamp((e.clientY - r.top)/r.height, 0, 1) }; }
-pad.addEventListener('pointerdown', (e) => { if (!S.layer[flowLayer()].buf || (REC && REC.on)) return; pad.setPointerCapture(e.pointerId); padDown = true; padF = padPos(e); padAnchor = padF; padStill = performance.now();
-  if (!padVoice){ padVoice = new Voice(flowLayer(), false, padF); voices.push(padVoice); } padVoice.pad = padF; padVoice.ready.then(() => padVoice && padVoice.apply()); padLoop(); });
-pad.addEventListener('pointermove', (e) => { if (!padDown) return; padF = padPos(e); if (Math.hypot(padF.x - padAnchor.x, padF.y - padAnchor.y) > 0.025){ padAnchor = padF; padStill = performance.now(); } if (padVoice){ padVoice.pad = padF; padVoice.apply(); } });
-['pointerup', 'pointercancel'].forEach((ev) => pad.addEventListener(ev, () => { padDown = false; padHold = 0; drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); }));
-function padLoop(){ if (!padDown) return; padHold = clamp((performance.now() - padStill - 300)/1200, 0, 1); drawPad($('padc'), padF, L[flowLayer()].c, padHold, 0);
-  if (padHold >= 1){ padDown = false; fixPad(padF); return; } requestAnimationFrame(padLoop); }
-function fixPad(f){ S.layer[flowLayer()].pad = { x: f.x, y: f.y }; padFlash = 6; if (padVoice){ padVoice.stop(); padVoice = null; } recUI(); SFX.play('done'); }
-pad.addEventListener('keydown', (e) => { if (S.layer[flowLayer()].frac <= 0) return; const d = { ArrowUp: [0, -0.05], ArrowDown: [0, 0.05], ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0] }[e.key];
-  if (d){ e.preventDefault(); padF = { x: clamp((padF ? padF.x : 0.5) + d[0], 0, 1), y: clamp((padF ? padF.y : 0.5) + d[1], 0, 1) }; drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); }
-  if (e.key === 'Enter' && padF){ e.preventDefault(); fixPad(padF); } });
+function impress(f){ S.layer[flowLayer()].pad = { x: f.x, y: f.y }; }
+pad.addEventListener('pointerdown', (e) => { if (!S.layer[flowLayer()].buf || (REC && REC.on)) return; pad.setPointerCapture(e.pointerId); padDown = true; padF = padPos(e); impress(padF); padTrail = [padF];
+  if (!padVoice){ padVoice = new Voice(flowLayer(), false, padF); voices.push(padVoice); } padVoice.pad = padF; padVoice.ready.then(() => padVoice && padVoice.apply());
+  drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); recUI(); });
+pad.addEventListener('pointermove', (e) => { if (!padDown) return; padF = padPos(e); impress(padF); if (padVoice){ padVoice.pad = padF; padVoice.apply(); } drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); });
+['pointerup', 'pointercancel'].forEach((ev) => pad.addEventListener(ev, () => { if (!padDown) return; padDown = false; padFlash = 4;
+  if (padVoice){ const v = padVoice; padVoice = null; setTimeout(() => { v.stop(); voices = voices.filter((x) => x !== v); if (!voices.length) setPlayIcon(false); }, 700); }
+  recUI(); SFX.play('blip'); }));
+pad.addEventListener('keydown', (e) => { if (!S.layer[flowLayer()].buf) return; const d = { ArrowUp: [0, -0.05], ArrowDown: [0, 0.05], ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0] }[e.key];
+  if (d){ e.preventDefault(); padF = { x: clamp((padF ? padF.x : 0.5) + d[0], 0, 1), y: clamp((padF ? padF.y : 0.5) + d[1], 0, 1) }; impress(padF); drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); recUI(); } });
 function nextLayer(){ if (layerIdx < 2) startLayer(layerIdx + 1); else goMix(); }
 
 /* PLAY: riascolta lo strato o la traccia complessiva */
 kPlay.addEventListener('click', () => { if (dis(kPlay)){ SFX.play('error'); return; } ac();
   if (voices.length){ stopVoices(); SFX.play('stop'); return; } SFX.play('play');
   if (cur === 'rec'){ voices.push(new Voice(flowLayer(), false)); setPlayIcon(true); }
-  if (cur === 'mix'){ KEYS.forEach((k) => { if (S.layer[k].buf || S.demo) voices.push(new Voice(k, true)); }); setPlayIcon(true); } });
+  if (cur === 'mix'){ KEYS.forEach((k) => { if (MIXON[k] && (S.layer[k].buf || S.demo)) voices.push(new Voice(k, true)); }); setPlayIcon(true); mixUI(); } });
 
 /* ======================= 5 · TRACCIA COMPLESSIVA ======================= */
 let track = null, active = null, lastActive = 0;
 const ROWS = [['tonica', 'Tonica', 'stella'], ['segnale', 'Segnale', 'cerchi'], ['soundmark', 'Soundmark', 'corde']];
+/* Gli strati si accendono e si spengono toccando le righe sotto la figura. Con tutti accesi, il primo tocco
+   isola quello strato (solo): si sente e si vede solo la sua figura. Poi ogni tocco accende o spegne una riga,
+   in qualsiasi combinazione; se si spengono tutti, tornano tutti accesi. LASCIA imprime solo gli strati accesi.
+   Le figure si modificano solo mentre la traccia suona, così senti subito cosa cambi. */
+const MIXON = { tonica: true, segnale: true, soundmark: true };
 function goMix(){ show('mix'); $('mcnt').innerHTML = seg7('3/3', 15); keys(false, true, true, 'LASCIA');
+  KEYS.forEach((k) => { MIXON[k] = true; });
   track = makeTrack($('track'), () => S.layer);
-  $('mrows').innerHTML = ROWS.map(([k, n]) => '<div class="mrow" id="row-' + k + '"><i style="background:' + L[k].c + '"></i><span>' + n + (S.layer[k].frac < 1 ? ' <small style="color:#6b6b66">· incompleta</small>' : '') + '</span><span class="v" id="vol-' + k + '"></span><span class="v" id="vel-' + k + '"></span></div>').join('');
-  readouts();
-  onFrame = (f) => { const playing = voices.length > 0;
-    track.render(f, active || (performance.now() - lastActive < 900 ? lastHit : null), playing); };
+  $('mrows').innerHTML = ROWS.map(([k, n]) => '<button type="button" class="mrow" id="row-' + k + '" data-k="' + k + '" aria-pressed="true"><i style="background:' + L[k].c + '"></i><span>' + n + (S.layer[k].frac < 1 ? ' <small style="color:#6b6b66">· incompleta</small>' : '') + '</span><span class="v" id="vol-' + k + '"></span><span class="v" id="vel-' + k + '"></span></button>').join('');
+  $('mrows').querySelectorAll('.mrow').forEach((b) => b.addEventListener('click', () => toggleLayer(b.dataset.k)));
+  readouts(); mixUI();
+  onFrame = (f) => { track.render(f, active || (performance.now() - lastActive < 900 ? lastHit : null), voices.length > 0, MIXON); };
   onFrame(0);
+}
+function toggleLayer(k){
+  const all = KEYS.every((x) => MIXON[x]);
+  if (all) KEYS.forEach((x) => { MIXON[x] = x === k; }); else MIXON[k] = !MIXON[k];
+  if (!KEYS.some((x) => MIXON[x])) KEYS.forEach((x) => { MIXON[x] = true; });
+  if (voices.length){ voices.forEach((v) => { if (!MIXON[v.k]){ v.stop(); } }); voices = voices.filter((v) => MIXON[v.k] && !v.dead);
+    KEYS.forEach((x) => { if (MIXON[x] && !voices.some((v) => v.k === x) && (S.layer[x].buf || S.demo)) voices.push(new Voice(x, true)); }); }
+  if (active && !MIXON[ownerOf(active)]) active = null;
+  SFX.play(MIXON[k] ? 'select' : 'blip'); mixUI(); track.render(frame, null, voices.length > 0, MIXON);
+}
+const ownerOf = (a) => a === 'tonica' ? 'tonica' : (a.startsWith('seg') ? 'segnale' : 'soundmark');
+function mixUI(){ if (cur !== 'mix') return; const playing = voices.length > 0, solo = KEYS.filter((x) => MIXON[x]);
+  KEYS.forEach((k) => { const r = $('row-' + k); if (r){ r.setAttribute('aria-pressed', String(MIXON[k])); r.classList.toggle('off', !MIXON[k]); } });
+  $('track').classList.toggle('locked', !playing);
+  if (!active) $('mhint').textContent = !playing ? 'Premi PLAY: mentre la traccia suona puoi toccare le figure e modificarle.'
+    : (solo.length === 1 ? 'Solo ' + L[solo[0]].name.toLowerCase() + '. Tocca le righe sotto per accendere o spegnere gli strati.' : 'Tocca una figura e trascina il dito. Le righe sotto accendono e spengono gli strati.');
 }
 let lastHit = null;
 function readouts(){ KEYS.forEach((k) => { const p = params(k), db = Math.round(20*Math.log10(Math.max(0.05, p.gain)));
   $('vol-' + k).innerHTML = 'vol ' + seg7((db >= 0 ? ' ' : '') + db, 15) + ' dB'; $('vel-' + k).innerHTML = 'pitch ' + seg7(p.rate.toFixed(1), 15) + '×'; });
   const owner = active ? (active === 'tonica' ? 'tonica' : (active.startsWith('seg') ? 'segnale' : 'soundmark')) : null;
   KEYS.forEach((k) => $('row-' + k).classList.toggle('on', k === owner));
-  $('mhint').textContent = !active ? 'Tocca una figura e trascina il dito.' : ({ tonica: 'Stella: ruotala per il volume; allunga o accorcia il raggio che tieni per il pitch.',
+  if (!active){ mixUI(); return; } $('mhint').textContent = ({ tonica: 'Stella: ruotala per il volume; allunga o accorcia il raggio che tieni per il pitch.',
     segB: 'Cerchio grande: allargalo o stringilo per il volume del segnale.', segS: 'Cerchio piccolo: più grande è più grave e lento, più piccolo più acuto.',
     smV: 'Corda bassa: tirala per il volume del soundmark.', smP: 'Corda alta: più tesa suona più acuta.' })[active]; }
 function svgPt(e){ const svg = $('track'), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
 let drag = null;
-$('track').addEventListener('pointerdown', (e) => { const p = svgPt(e), h = track.hit(p.x, p.y); if (!h) return; $('track').setPointerCapture(e.pointerId); active = h; lastHit = h; SFX.play('select');
+$('track').addEventListener('pointerdown', (e) => { if (!voices.length){ SFX.play('error'); const m = $('mhint'); m.classList.remove('blink'); void m.offsetWidth; m.classList.add('blink'); setTimeout(() => m.classList.remove('blink'), 1600); return; } const p = svgPt(e), h = track.hit(p.x, p.y); if (!h) return; $('track').setPointerCapture(e.pointerId); active = h; lastHit = h; SFX.play('select');
   const st = S.layer; drag = { x: p.x, y: p.y, phi: Math.atan2(p.y - TC[1], p.x - TC[0]), m: Object.assign({}, st.soundmark.sm) }; readouts(); track.render(frame, active, voices.length > 0); });
 $('track').addEventListener('pointermove', (e) => { if (!drag) return; const p = svgPt(e), dx = p.x - drag.x, dy = p.y - drag.y, st = S.layer;
   if (active === 'tonica'){ const T = st.tonica.ton, r = TRAYS[T.ti], phi = Math.atan2(p.y - TC[1], p.x - TC[0]); let dp = phi - drag.phi;
@@ -770,7 +810,7 @@ $('track').addEventListener('pointermove', (e) => { if (!drag) return; const p =
   if (active === 'smP') st.soundmark.sm.aP = clamp(drag.m.aP - dy/70, 0.15, 2);
   voices.forEach((v) => v.apply()); readouts(); track.render(frame, active, voices.length > 0); });
 ['pointerup', 'pointercancel'].forEach((ev) => $('track').addEventListener(ev, () => { if (!drag) return; drag = null; lastActive = performance.now(); active = null; readouts(); }));
-$('track').addEventListener('keydown', (e) => { const order = ['tonica', 'segB', 'segS', 'smV', 'smP'];
+$('track').addEventListener('keydown', (e) => { if (!voices.length && e.key !== 'Tab') return; const order = ['tonica', 'segB', 'segS', 'smV', 'smP'].filter((a) => MIXON[ownerOf(a)]);
   if (e.key === 'Tab') return; e.preventDefault();
   if (e.key === 'Enter' || e.key === ' '){ active = order[(order.indexOf(active) + 1) % order.length]; readouts(); return; }
   if (!active) return; const up = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (!up) return; const st = S.layer;
@@ -783,7 +823,7 @@ $('track').addEventListener('keydown', (e) => { const order = ['tonica', 'segB',
 
 /* ======================= 6 · CHIUSURA ======================= */
 function goFine(){ show('fine'); keys(false, false, false);
-  const ft = makeTrack($('ftrack'), () => S.layer); ft.render(0, null, false);
+  const ft = makeTrack($('ftrack'), () => S.layer); ft.render(0, null, false, Object.assign({}, MIXON));
   $('fnum').textContent = 'impressione n. 25 · ' + (S.post || '') + ' · tocca per ricominciare';
   onFrame = null; }
 $('fine').addEventListener('click', () => { KEYS.forEach((k) => { S.layer[k] = freshLayer(); }); S.post = null; document.querySelectorAll('.opt').forEach((o) => o.setAttribute('aria-pressed', 'false')); $('phint').textContent = 'scegli una forma'; show('tut'); tutGo(0); });
