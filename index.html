@@ -753,7 +753,7 @@ function engPlay(keys3, mode){
   keys3.forEach((k) => { engSetPad(k, S.layer[k].pad); if (mode === 'pad' || S.layer[k].pad) engPrepare(k); });
   const bus = gn(c, 1); bus.connect(c.destination);
   const g = buildAll(c, bus, keys3.map((k) => E2[k]), { ignoreMute: true, liveEdit: mode === 'pad' });
-  PLAY = { stops: g.stops, live: g.live, bus, keys: keys3, mode };
+  PLAY = { stops: g.stops, live: g.live, bus, keys: keys3, mode, held: false };
   keys3.forEach((k) => engApply(k)); return true;
 }
 function engApply(k){ if (!PLAY || !ctx) return; const k2 = E2[k], L = PLAY.live[k2]; if (!L) return; const st = ES[k2];
@@ -1059,11 +1059,13 @@ const pad = $('pad');
 function padPos(e){ const r = pad.getBoundingClientRect(); return { x: clamp((e.clientX - r.left)/r.width, 0, 1), y: clamp((e.clientY - r.top)/r.height, 0, 1) }; }
 function impress(f){ S.layer[flowLayer()].pad = { x: f.x, y: f.y }; }
 pad.addEventListener('pointerdown', (e) => { const k = flowLayer(); if (!S.layer[k].buf || (REC && REC.on)) return; pad.setPointerCapture(e.pointerId); padDown = true; padF = padPos(e); impress(padF);
-  clearTimeout(padStopT); if (!PLAY || PLAY.mode !== 'pad'){ engPlay([k], 'pad'); setPlayIcon(true); } else engApply(k);
+  /* se il suono va già (anche avviato con PLAY) il dito cambia solo gli effetti, senza ricostruire né interrompere */
+  clearTimeout(padStopT); if (!PLAY || PLAY.mode !== 'pad') engPlay([k], 'pad'); else engApply(k);
   drawPad($('padc'), padF, L[k].c, 0, 0); recUI(); });
 pad.addEventListener('pointermove', (e) => { if (!padDown) return; padF = padPos(e); impress(padF); engApply(flowLayer()); drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); });
 ['pointerup', 'pointercancel'].forEach((ev) => pad.addEventListener(ev, () => { if (!padDown) return; padDown = false; padFlash = 4;
-  clearTimeout(padStopT); padStopT = setTimeout(() => { if (PLAY && PLAY.mode === 'pad'){ engStop(); setPlayIcon(false); } }, 900);
+  /* il suono partito dal solo tocco si spegne poco dopo lo stacco; quello avviato con PLAY continua */
+  clearTimeout(padStopT); if (PLAY && !PLAY.held) padStopT = setTimeout(() => { if (PLAY && PLAY.mode === 'pad' && !PLAY.held) engStop(); }, 900);
   recUI(); SFX.play('blip'); }));
 pad.addEventListener('keydown', (e) => { if (!S.layer[flowLayer()].buf) return; const d = { ArrowUp: [0, -0.05], ArrowDown: [0, 0.05], ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0] }[e.key];
   if (d){ e.preventDefault(); padF = { x: clamp((padF ? padF.x : 0.5) + d[0], 0, 1), y: clamp((padF ? padF.y : 0.5) + d[1], 0, 1) }; impress(padF); drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); recUI(); } });
@@ -1071,9 +1073,10 @@ function nextLayer(){ if (layerIdx < 2) startLayer(layerIdx + 1); else goMix(); 
 
 /* PLAY: riascolta lo strato o la traccia complessiva */
 kPlay.addEventListener('click', () => { if (dis(kPlay)){ SFX.play('error'); return; } ac();
-  if (isPlaying()){ stopVoices(); SFX.play('stop'); return; } SFX.play('play');
-  if (cur === 'rec'){ if (engPlay([flowLayer()], 'rec')) setPlayIcon(true); }
-  if (cur === 'mix'){ if (engPlay(KEYS.filter((k) => MIXON[k]), 'mix')) setPlayIcon(true); mixUI(); } });
+  /* PLAY su un suono partito dal tocco lo tiene acceso; PLAY su un suono tenuto lo ferma */
+  if (isPlaying() && !(PLAY.mode === 'pad' && !PLAY.held)){ stopVoices(); SFX.play('stop'); return; } SFX.play('play');
+  if (cur === 'rec'){ clearTimeout(padStopT); if (PLAY || engPlay([flowLayer()], 'pad')){ PLAY.held = true; setPlayIcon(true); } }
+  if (cur === 'mix'){ if (engPlay(KEYS.filter((k) => MIXON[k]), 'mix')){ PLAY.held = true; setPlayIcon(true); } mixUI(); } });
 
 /* ======================= 5 · TRACCIA COMPLESSIVA ======================= */
 let track = null, active = null, lastActive = 0;
@@ -1096,7 +1099,7 @@ function toggleLayer(k){
   const all = KEYS.every((x) => MIXON[x]);
   if (all) KEYS.forEach((x) => { MIXON[x] = x === k; }); else MIXON[k] = !MIXON[k];
   if (!KEYS.some((x) => MIXON[x])) KEYS.forEach((x) => { MIXON[x] = true; });
-  if (isPlaying()) engPlay(KEYS.filter((x) => MIXON[x]), 'mix');   // si ricostruisce il mix con le sole tracce accese
+  if (isPlaying() && engPlay(KEYS.filter((x) => MIXON[x]), 'mix')) PLAY.held = true;   // si ricostruisce il mix con le sole tracce accese
   if (active && !MIXON[ownerOf(active)]) active = null;
   SFX.play(MIXON[k] ? 'select' : 'blip'); mixUI(); track.render(frame, null, isPlaying(), MIXON);
 }
