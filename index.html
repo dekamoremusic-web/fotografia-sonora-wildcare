@@ -41,11 +41,16 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 .chip{display:inline-flex;align-items:center;gap:5px}
 .lcd h1,.lcd h2{font-family:var(--pixel);font-weight:400;letter-spacing:.01em;line-height:.95;margin:0}
 .lcd h1{font-size:44px} .lcd h2{font-size:32px}
+.lcd h1,.lcd h2{text-wrap:balance} .txt,.q{text-wrap:pretty}
+body{overflow-wrap:break-word}
 .q{font-family:var(--mono);font-style:italic;font-size:15.5px;line-height:1.35;margin:0}
 .txt{font-size:14px;line-height:1.42;color:var(--ink2);margin:0}
 .foot{flex:none;border-top:2px solid var(--ink);padding-top:7px;font-size:12px;line-height:1.3;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;min-height:28px}
 .foot>*{min-width:0}
 .blink{animation:blink 1s steps(2,end) infinite}
+.tlink{border:0;background:none;padding:0 2px;font:inherit;font-size:12px;min-block-size:24px;min-inline-size:24px}
+@media (pointer:coarse){.tlink{min-block-size:44px;min-inline-size:44px}}
+.tlink:focus-visible{outline:2px solid var(--ton);outline-offset:2px}
 @keyframes blink{50%{visibility:hidden}}
 .seg7 .off{fill:var(--ghost)} .seg7 .on{fill:currentColor}
 
@@ -122,6 +127,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 .pkey .fill{position:absolute;left:0;bottom:0;height:5px;width:0;background:var(--ink)}
 .pkey.rec-on{--kc:var(--pri)}
 .screen[data-full="1"] .deck{display:none}
+@media (max-width:380px){ .deck{gap:4px;padding:0 10px 10px} .pkey{gap:4px;padding:0 3px} .pkey .lab{font-size:15px} .pkey svg.px{width:18px;height:18px} }
 @media (max-height:700px){ .pkey{height:48px} .lcd h1{font-size:38px} .recbox{height:124px} .opt{min-height:92px} }
 @media (prefers-reduced-motion:reduce){.blink{animation:none}}
 </style>
@@ -137,14 +143,14 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
         <div class="head"><span>Impressione sonora · SMS Rifredi</span><span class="cnt" id="tcnt"></span></div>
         <div class="vis" id="tvis" aria-hidden="true"></div>
         <div class="tcopy" aria-live="polite"><h1 id="ttitle"></h1><p class="txt" id="ttext"></p></div>
-        <div class="foot"><span id="thint" class="blink">tocca lo schermo per andare avanti</span><button type="button" id="tskip" style="border:0;background:none;padding:6px 0;font-size:12px;text-decoration:underline">salta</button></div>
+        <div class="foot"><button type="button" id="thint" class="tlink blink" style="text-align:left">tocca lo schermo per andare avanti</button><button type="button" id="tskip" class="tlink" style="text-decoration:underline">salta</button></div>
       </section>
 
       <!-- 2 · postura -->
       <section class="scr" id="post" hidden aria-labelledby="ptitle">
         <div class="head"><span>Prima di cominciare</span><span class="cnt" id="pcnt"></span></div>
         <h2 id="ptitle">Come ascolti?</h2>
-        <p class="txt">Lo scegli una volta sola. La forma ti assegna uno strumento e ti segue fino alla mappa.</p>
+        <p class="txt">Lo scegli una volta sola. La forma ti dà uno strumento e ti segue fino alla mappa.</p>
         <svg class="pstage" id="pstage" viewBox="0 0 160 100" role="img" aria-label="Cuscino e cono, si accendono a turno"></svg>
         <div class="opts" role="group" aria-label="Postura d'ascolto">
           <button class="opt" type="button" data-v="cuscino" aria-pressed="false"><b>Cuscino</b><span>ti siedi, ascolti tutto intorno</span><span class="ins">→ pianoforte</span></button>
@@ -218,15 +224,15 @@ const NS = 'http://www.w3.org/2000/svg';
 const KEYS = ['tonica', 'segnale', 'soundmark'];
 const L = {
   tonica: { n: 1, name: 'Tonica', c: '#BE08E2',
-    def: 'Il centro di gravità del luogo: il punto di riposo, lo sfondo stabile su cui tutto il resto si appoggia.',
+    def: 'È il centro di gravità del luogo, il punto di riposo su cui si appoggia tutto il resto.',
     prompt: 'Registra il suono che c\'è sempre, anche quando non ci fai caso.',
     edges: { t: 'una massa densa che avvolge', r: 'a tratti, ritmico', l: 'una trama costante', b: 'originale' } },
   segnale: { n: 2, name: 'Segnale', c: '#0FAE0B',
-    def: 'Suoni in primo piano, intenzionali, che ascolti in modo consapevole.',
+    def: 'Sono i suoni in primo piano, intenzionali, quelli che ascolti di proposito.',
     prompt: 'Registra un suono che emerge e chiama la tua attenzione.',
     edges: { t: 'una percussione', r: 'una corda', l: 'un fiato', b: 'originale' } },
   soundmark: { n: 3, name: 'Soundmark', c: '#E0532C',
-    def: 'Il suono che appartiene solo a questo luogo e ne definisce l\'identità, come il rintocco del Big Ben a Londra.',
+    def: 'È il suono che c\'è solo qui e che dà al luogo la sua identità, come il rintocco del Big Ben a Londra.',
     prompt: 'Registra il suono che riconosceresti a occhi chiusi come di qui.',
     edges: { t: 'una strana nostalgia', r: 'una sincera curiosità', l: 'qualche tipo di fastidio', b: 'originale' } }
 };
@@ -474,10 +480,10 @@ const dis = (b) => b.getAttribute('aria-disabled') === 'true';
 const TUT = [
   { t: 'Fermati in un punto qui intorno.', d: 'Scegli un posto, all\'aperto o nell\'androne della SMS Rifredi, e restaci qualche minuto. Servono il telefono e, se le hai, le cuffie.', v: 'ascolta' },
   { t: 'Ascolta lo stesso luogo tre volte.', d: 'Ogni volta cerchi un suono diverso: la tonica, il segnale, il soundmark. Ognuno ha la sua figura.', v: 'tre' },
-  { t: 'Registra un suono alla volta.', d: 'Premi REC: l\'oscilloscopio mostra quello che registri e intanto disegna la figura. Se ti fermi prima, la figura resta incompleta.', v: 'registra' },
+  { t: 'Registra un suono alla volta.', d: 'Premi REC: l\'oscilloscopio mostra quello che registri e intanto si disegna la figura. Se ti fermi prima, resta incompleta.', v: 'registra' },
   { t: 'Trasformalo con un dito.', d: 'Sulla superficie vai verso ciò che il suono ti suggerisce. Quando sei sicuro, lascia il dito fermo.', v: 'pad' },
-  { t: 'Componi toccando le figure.', d: 'Alla fine le figure si incontrano. Tocca la stella, un cerchio o una corda e trascina: cambi volume e velocità.', v: 'mix' },
-  { t: 'Lascia la tua impressione.', d: 'Come un pittore che dipinge l\'IMPRESSIONE e non la copia: conta quello che hai sentito tu. Poi la ritrovi sulla mappa dell\'androne.', v: 'mappa' }
+  { t: 'Componi toccando le figure.', d: 'Alla fine le figure si incontrano. Tocca la stella, un cerchio o una corda e trascina il dito: cambi volume e altezza del suono.', v: 'mix' },
+  { t: 'Lascia la tua impressione.', d: 'Come un pittore dipinge l\'IMPRESSIONE di un paesaggio, tu lasci quella che hai sentito. Poi la ritrovi sulla mappa dell\'androne.', v: 'mappa' }
 ];
 let tStep = 0, tTimer = 0, tutTrack = null, tutState = null;
 function tutGo(i){
@@ -612,7 +618,7 @@ async function openMic(){
   catch (e) { if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e; return await navigator.mediaDevices.getUserMedia({ audio: true }); } }
 function recMime(){ const c = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
   try { for (const m of c) if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m; } catch (e) {} return ''; }
-function say(t){ $('rstate').textContent = t; }
+function say(t){ const e = $('rstate'); if (e.textContent !== t) e.textContent = t; }
 function openPicker(){ try { $('filein').click(); } catch (e) {} }
 function requestGeo(k){ try { navigator.geolocation && navigator.geolocation.getCurrentPosition((p) => { S.layer[k].geo = { lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy) }; }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }); } catch (e) {} }
 async function recStart(){ const k = flowLayer(), st = S.layer[k];
@@ -634,7 +640,7 @@ async function recStart(){ const k = flowLayer(), st = S.layer[k];
       if (!chunks.length){ say('registrazione vuota: riprova'); recUI(); return; }
       st.decoding = true; recUI();
       try { st.buf = await ac().decodeAudioData(await new Blob(chunks, { type: rec.mimeType || mime || '' }).arrayBuffer()); }
-      catch (e) { say('la registrazione non si decodifica in questo browser: scegli un file'); }
+      catch (e) { say('questo browser non riesce ad aprire la registrazione: scegli un file'); }
       st.decoding = false; if (cur === 'rec' && flowLayer() === k) recUI(); };
     rec.start(250); requestGeo(k); recStarting = false; recUI(); requestAnimationFrame(recLoop);
   } catch (e) {
