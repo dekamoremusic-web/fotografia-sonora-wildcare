@@ -45,7 +45,7 @@ Il telefono ricorda il server; se il tunnel cambia indirizzo basta riaprire il l
 - Le coordinate della SMS Rifredi in `mappa.html` (`CENTER`) vengono dal primo prototipo e vanno verificate sul posto.
 - La modalità dimostrazione non invia nulla.
 - Per ricominciare da zero, sposta o rinomina la cartella `dati/` a server spento.
-- Il fondo della mappa (OpenStreetMap) e Leaflet arrivano da internet: l'iPad deve essere collegato.
+- Il fondo della mappa (OpenFreeMap) e MapLibre arrivano da internet: l'iPad deve essere collegato.
 
 ## Indirizzi del server
 
