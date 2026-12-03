@@ -52,6 +52,10 @@ body{overflow-wrap:break-word}
 @media (pointer:coarse){.tlink{min-block-size:44px;min-inline-size:44px}}
 .tlink:focus-visible{outline:2px solid var(--ton);outline-offset:2px}
 @keyframes blink{50%{visibility:hidden}}
+/* suggerimento: dove premere. Il bordo si ispessisce e si accende di arancione, a scatti come sull'LCD */
+.hint{animation:hint 1s steps(2,end) infinite}
+@keyframes hint{0%{box-shadow:inset 0 0 0 4px var(--pri)}50%{box-shadow:inset 0 0 0 0 var(--pri)}}
+.opt.hint{animation:none;box-shadow:inset 0 0 0 4px var(--pri)}
 .seg7 .off{fill:var(--ghost)} .seg7 .on{fill:currentColor}
 
 /* figure: copia spenta in grigio sotto, copia accesa sopra */
@@ -133,7 +137,7 @@ button.mrow:focus-visible{outline:2px solid var(--ton);outline-offset:-2px}
 .screen[data-full="1"] .deck{display:none}
 @media (max-width:380px){ .deck{gap:4px;padding:0 10px 10px} .pkey{gap:4px;padding:0 3px} .pkey .lab{font-size:15px} .pkey svg.px{width:18px;height:18px} }
 @media (max-height:700px){ .pkey{height:48px} .lcd h1{font-size:38px} .recbox{height:124px} .opt{min-height:92px} }
-@media (prefers-reduced-motion:reduce){.blink{animation:none}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none}.hint{animation:none;box-shadow:inset 0 0 0 4px var(--pri)}}
 </style>
 </head>
 <body>
@@ -169,7 +173,7 @@ button.mrow:focus-visible{outline:2px solid var(--ton);outline-offset:-2px}
         <div class="big" id="tico"></div>
         <h1 id="tname"></h1>
         <p class="txt" id="tdef"></p>
-        <p class="txt blink" style="font-size:12px">tocca per registrare</p>
+        <p class="txt blink" style="font-size:12px">avanti</p>
       </section>
 
       <!-- 4 · registra e trasforma -->
@@ -804,7 +808,7 @@ function stopVoices(){ clearTimeout(padStopT); engStop(); setPlayIcon(false); if
 /* ======================= NAVIGAZIONE E TASTI ======================= */
 let cur = null, frame = 0, onFrame = null;
 setInterval(() => { frame++; if (onFrame) onFrame(frame); }, FPS);
-function show(id){ document.querySelectorAll('.scr').forEach((s) => { s.hidden = s.id !== id; }); cur = id; stopVoices(); recAbort(); onFrame = null; frame = 0;
+function show(id){ document.querySelectorAll('.scr').forEach((s) => { s.hidden = s.id !== id; }); cur = id; kRec.classList.remove('hint'); stopVoices(); recAbort(); onFrame = null; frame = 0;
   $('device').dataset.full = (id === 'tut' || id === 'trans' || id === 'fine') ? '1' : ''; }
 let layerIdx = 0; const flowLayer = () => KEYS[layerIdx];
 const kRec = $('kRec'), kPlay = $('kPlay'), kNext = $('kNext');
@@ -923,6 +927,8 @@ function drawPosture(sel, f){
   if (REDUCED){ if (sel !== 'cono'){ on.cushion = 1; on.sitB = 1; on.armA = 1; on.sitH0 = 1; } if (sel !== 'cuscino'){ on.stand = 1; on.cone = 1; on.w1 = 1; } }
   else if (!sel){ if (Math.floor(f/12) % 2 === 0) sitting(); else standing(); }
   else if (sel === 'cuscino') sitting(); else standing();
+  const showSit = !!on.cushion, showStand = !!on.stand;
+  document.querySelectorAll('.opt').forEach((o) => o.classList.toggle('hint', !sel && (o.dataset.v === 'cuscino' ? showSit && !(REDUCED && showStand) : showStand && !(REDUCED && showSit))));
   const css = '<defs><filter id="halo" x="-30%" y="-30%" width="160%" height="160%"><feMorphology operator="dilate" radius="1.4" in="SourceAlpha" result="d"/><feFlood flood-color="#FBFBF8"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>'
     + '<style>.fill{fill:currentColor;stroke:none}.eye{fill:#FBFBF8}.eyestroke{stroke:#FBFBF8}.lit .sep{filter:url(#halo)}</style>';
   let h = css + BG + '<g fill="none" stroke="#EAEAE5" color="#EAEAE5" stroke-linecap="round" stroke-linejoin="round">' + Object.keys(PARTS).map((k) => place(k, PARTS[k])).join('') + '</g>';
@@ -933,7 +939,7 @@ function drawPosture(sel, f){
 function goPost(){ clearTimeout(tTimer); show('post'); $('pcnt').innerHTML = seg7('0/3', 15); keys(false, false, !!S.post, 'AVANTI');
   onFrame = (f) => drawPosture(S.post, f); drawPosture(S.post, 0); }
 document.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => { ac(); SFX.play('select'); S.post = b.dataset.v;
-  document.querySelectorAll('.opt').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+  document.querySelectorAll('.opt').forEach((o) => { o.setAttribute('aria-pressed', String(o === b)); o.classList.remove('hint'); });
   $('pstage').setAttribute('aria-label', S.post === 'cono' ? 'Un cono che ascolta in una direzione' : 'Un cuscino per sedersi ad ascoltare');
   $('phint').textContent = 'Tocca AVANTI per continuare.';
   keys(false, false, true, 'AVANTI'); }));
@@ -985,11 +991,12 @@ function goRec(){ const k = flowLayer(), st = S.layer[k], l = L[k]; show('rec');
 function recUI(){ const k = flowLayer(), st = S.layer[k], on = !!(REC && REC.on), ready = !!st.buf && !on;
   $('rtime').innerHTML = seg7('00:' + pad2(Math.floor(st.frac*REC_MS/1000)), 16);
   if (on) say('registro… premi REC per fermare'); else if (st.decoding) say('preparo il suono…');
-  else if (st.buf) say(st.frac >= 1 ? 'figura completa' : 'figura incompleta · REC per rifare');
+  else if (st.buf) say('per registrare di nuovo schiacciare REC');
   else if (!recStarting && !$('rstate').textContent) say('premi REC per registrare');
   $('pad').classList.toggle('wait', !ready);
   $('phint2').textContent = !st.buf ? (on ? 'sto registrando' : 'prima registra il suono') : (st.pad ? 'effetto impresso · AVANTI per proseguire' : 'muovi il dito sulla superficie, oppure AVANTI');
-  kRec.classList.toggle('rec-on', on); $('pxRec').innerHTML = pix(on ? 'stop' : 'rec'); kRec.setAttribute('aria-label', on ? 'Ferma la registrazione' : 'Registra');
+  kRec.classList.toggle('rec-on', on); kRec.classList.toggle('hint', !st.buf && !on && !st.decoding);
+  $('rprompt').textContent = st.buf && !on ? 'Muovi il dito sul quadrato qui sotto per imprimere l\'impressione. Come suona per te questo posto?' : L[k].prompt; $('pxRec').innerHTML = pix(on ? 'stop' : 'rec'); kRec.setAttribute('aria-label', on ? 'Ferma la registrazione' : 'Registra');
   keys(cur === 'rec', ready, ready, k === 'soundmark' ? 'MIX' : 'AVANTI'); }
 /* Registrazione come nel prototipo v2: MediaRecorder per il suono, un contesto audio a parte alla frequenza nativa
    del microfono per l'oscilloscopio (molti Android rifiutano di collegarlo a un contesto a 44,1 kHz).
