@@ -55,7 +55,6 @@ body{overflow-wrap:break-word}
 /* suggerimento: dove premere. Il bordo si ispessisce e si accende di arancione, a scatti come sull'LCD */
 .hint{animation:hint 1s steps(2,end) infinite}
 @keyframes hint{0%{box-shadow:inset 0 0 0 4px var(--pri)}50%{box-shadow:inset 0 0 0 0 var(--pri)}}
-.opt.hint{animation:none;box-shadow:inset 0 0 0 4px var(--pri)}
 .seg7 .off{fill:var(--ghost)} .seg7 .on{fill:currentColor}
 
 /* figure: copia spenta in grigio sotto, copia accesa sopra */
@@ -507,9 +506,9 @@ function beatRepeat(x, o){
     for (let rep = 0; rep < reps; rep++){
       const rate = 1 + (o.rateStep == null ? -0.025 : o.rateStep)*rep, off = Math.floor(t*SR) + rep*slice;
       for (let i = 0; i < slice && off + i < n; i++){
-        const ii = o.crush ? i - (i % 6) : i, sp = start + ii*rate, i0 = Math.floor(sp), fr = sp - i0;
+        const ii = o.crush ? i - (i % (o.hold || 6)) : i, sp = start + ii*rate, i0 = Math.floor(sp), fr = sp - i0;
         let v = x[i0 % x.length]*(1 - fr) + x[(i0 + 1) % x.length]*fr;
-        if (o.crush) v = Math.round(v*16)/16;
+        if (o.crush){ const q = o.levels || 16; v = Math.round(v*q)/q; }
         out[off + i] += v*g*Math.min(1, i/fade, (slice - i)/fade); }
       g = Math.min(1.2, g*(o.decay || 0.82)); } }
   return out;
@@ -526,16 +525,18 @@ function granulate(x, o){
       out[t + i] += (x[i0]*(1 - fr) + x[(i0 + 1) % x.length]*fr)*w[i]*a; } }
   return out;
 }
-/* Vulcano: inviluppo che cresce fino all'esplosione, beat repeat sempre più fitto, overdrive leggero (saturazione tanh miscelata al segnale pulito) */
-/* + boato: ottava sotto filtrata (sub) e passa-basso che si apre man mano che la pressione sale fino all'esplosione */
-function volcano(x, seed){
-  const n = Math.max(x.length, 10*SR), br = beatRepeat(x, { bpm: 120, chance: (p) => 0.2 + 0.8*p, div: 4, divAlt: 8, decay: 0.92, seed, minSec: n/SR, crush: true }), out = new Float32Array(n);
-  const drive = 3.2, norm = Math.tanh(drive), aSub = Math.exp(-2*Math.PI*180/SR); let ySub = 0, yLp = 0;
-  for (let i = 0; i < n; i++){ const p = i/n, env = p < 0.7 ? 0.2 + 0.8*Math.pow(p/0.7, 2) : Math.exp(-(p - 0.7)*7);
-    const fc = p < 0.7 ? 300*Math.pow(40, p/0.7) : 12000, a = Math.exp(-2*Math.PI*fc/SR);
-    const v = x[i % x.length]*0.6 + br[i], od = Math.tanh(drive*v)/norm; yLp = (1 - a)*(0.45*v + 0.55*od) + a*yLp;
-    ySub = (1 - aSub)*x[Math.floor(i*0.5) % x.length] + aSub*ySub;
-    out[i] = (yLp + 2.2*ySub*(p < 0.7 ? 0.4 + 0.6*p/0.7 : 1))*env; }
+/* Briciole (soundmark, polo sinistro): al posto del vecchio vulcano, che saturava il mix.
+   Beat repeat con un bit crush leggero (tenuta di 3 campioni, 32 livelli) + una pioggia di grani corti,
+   miscelati al suono originale che resta sempre presente. La densità cresce piano lungo il campione,
+   senza esplosione, senza boato sub e con appena un filo di saturazione. */
+function crumble(x, seed){
+  const n = Math.max(x.length, 10*SR), sec = n/SR;
+  const br = beatRepeat(x, { bpm: 120, chance: (p) => 0.3 + 0.4*p, div: 8, divAlt: 16, decay: 0.8, seed, minSec: sec, crush: true, hold: 3, levels: 32 });
+  const gr = granulate(x, { outSec: sec, grainMs: 28, density: 55, scan: 0.6, spread: 0.08, jitter: 0.5, seed: seed + 1 });
+  const rb = rms(br) || 1, rg = rms(gr) || 1, rx = rms(x) || 1, out = new Float32Array(n), drive = 1.4, norm = Math.tanh(drive);
+  for (let i = 0; i < n; i++){ const p = i/n, dens = 0.55 + 0.45*p;
+    const v = 0.7*x[i % x.length]/rx + dens*(0.5*br[i]/rb + 0.4*gr[i]/rg);
+    out[i] = 0.85*v + 0.15*Math.tanh(drive*v)/norm; }
   return out;
 }
 /* inseguitore d'inviluppo a un polo con attacco e rilascio distinti */
@@ -558,7 +559,7 @@ const PROC = {
   'segnale.C': (x) => x,
   'impronta.A': (x) => x,
   'impronta.B': (x) => makeLoopable(granulate(x, { outSec: 16, grainMs: 90, density: 30, scan: 0.5, spread: 0.15, jitter: 0.3, seed: 41 }), 1),
-  'impronta.C': (x) => volcano(x, 42)
+  'impronta.C': (x) => crumble(x, 42)
 };
 const PITCH = { 'tonica.B': [55, 110], 'segnale.A': [110, 220], 'segnale.B': [220, 440], 'segnale.C': [110, 220] };
 function ensureProc(key, v){
@@ -647,9 +648,9 @@ function strings(c, input, f, t0, stops){ const exc = chainNodes(input, biq(c, '
   [[f/2, 0.99, 0.9], [f, 0.99, 1], [f*1.5, 0.985, 0.7]].forEach(([ff, fb, g]) => comb(c, exc, ff, fb, 4000, g).connect(o));
   const body = gn(c, 1); o.connect(body); o.connect(biq(c, 'peaking', 250, 1, 4)).connect(conv(c, IR.room)).connect(gn(c, 0.4)).connect(body);
   input.connect(gn(c, 0.08)).connect(body); return body; }
-function erosion(c, input, t0, stops){ const o = gn(c, 1); input.connect(gn(c, 0.5)).connect(o);
+function erosion(c, input, t0, stops, depth){ const o = gn(c, 1); input.connect(gn(c, 0.5)).connect(o);
   const d = c.createDelay(0.01); d.delayTime.value = 0.0015; const ns = c.createBufferSource(); ns.buffer = noiseBuf(); ns.loop = true;
-  ns.connect(biq(c, 'bandpass', 3000, 1)).connect(gn(c, 0.0012)).connect(d.delayTime); ns.start(t0); stops.push(ns);
+  ns.connect(biq(c, 'bandpass', 3000, 1)).connect(gn(c, depth || 0.0012)).connect(d.delayTime); ns.start(t0); stops.push(ns);
   input.connect(d); d.connect(gn(c, 0.8)).connect(o); return o; }
 const LIVE = {
   'tonica.A': (c, i) => { const o = gn(c, 1); i.connect(gn(c, 0.7)).connect(o); i.connect(conv(c, IR.tonA)).connect(gn(c, 0.45)).connect(o); return o; },
@@ -665,15 +666,22 @@ const LIVE = {
     const o = gn(c, 1); body.connect(gn(c, 0.6)).connect(o); body.connect(conv(c, IR.segEnv)).connect(gn(c, 0.8)).connect(o); return o; },
   'segnale.C': (c, i, t0, s, st) => strings(c, i, st.pitch.C.f0, t0, s),
   /* nostalgia (cometa accentuata): testa quasi asciutta, coda lunga, scia un'ottava sopra, eco, poi un nastro che oscilla (wow) e perde gli acuti */
-  'impronta.A': (c, i, t0, s, st) => { const sw = gn(c, 1); i.connect(gn(c, 0.25)).connect(sw); i.connect(conv(c, IR.comet)).connect(gn(c, 0.9)).connect(sw);
-    if (st.extra){ const sh = src(c, st.extra, t0, s); chainNodes(sh, biq(c, 'highpass', 600, 0), conv(c, IR.comet), gn(c, 0.45), sw); }
+  'impronta.A': (c, i, t0, s, st) => { const sw = gn(c, 1); i.connect(gn(c, 0.25)).connect(sw);
+    /* un solo riverbero da 8 s per suono e scia: la convoluzione è lineare, quindi il risultato è identico a due riverberi
+       separati, ma il telefono ne calcola uno solo (prima questo effetto da solo occupava il processore e il suono si interrompeva) */
+    const cin = gn(c, 1); i.connect(gn(c, 0.9)).connect(cin);
+    if (st.extra){ const sh = src(c, st.extra, t0, s); chainNodes(sh, biq(c, 'highpass', 600, 0), gn(c, 0.45), cin); }
+    chainNodes(cin, conv(c, IR.comet), sw);
     const del = fbDelay(c, sw, 0.5, 0.65, 2400, 0.55), pn = c.createStereoPanner(); lfo(c, 0.05, 0.8, pn.pan, t0, s); del.connect(pn);
     const wow = c.createDelay(0.05); wow.delayTime.value = 0.012; lfo(c, 0.45, 0.0035, wow.delayTime, t0, s); lfo(c, 6.3, 0.0002, wow.delayTime, t0, s);
     return chainNodes(pn, wow, biq(c, 'lowpass', 3200, 0.5), biq(c, 'lowshelf', 300, null, 3)); },
   'impronta.B': (c, i, t0, s) => chainNodes(spiral(c, phaser(c, i, t0, s), t0, s), biq(c, 'highshelf', 5000, null, 6), biq(c, 'peaking', 2800, 1.2, 3)),
-  /* fastidio (vulcano accentuato): erosione, saturazione dura e una risonanza nasale intorno a 1,8 kHz */
-  'impronta.C': (c, i, t0, s) => { const ws = c.createWaveShaper(), cv = new Float32Array(1024); for (let k = 0; k < 1024; k++){ const x = k/511.5 - 1; cv[k] = Math.tanh(4*x)/Math.tanh(4); }
-    ws.curve = cv; ws.oversample = '2x'; return chainNodes(erosion(c, i, t0, s), ws, biq(c, 'peaking', 1800, 2, 7), gn(c, 0.6)); }
+  /* fastidio (briciole): prima era erosione + saturazione dura (×4) + risonanza a +7 dB, e portava il mix in saturazione.
+     Ora il suono resta per metà pulito; l'altra metà passa per un'erosione più fine, una saturazione morbida
+     e una risonanza nasale leggera intorno a 1,8 kHz. */
+  'impronta.C': (c, i, t0, s) => { const o = gn(c, 1), ws = c.createWaveShaper(), cv = new Float32Array(1024); for (let k = 0; k < 1024; k++){ const x = k/511.5 - 1; cv[k] = Math.tanh(1.8*x)/Math.tanh(1.8); }
+    ws.curve = cv; ws.oversample = '2x'; i.connect(gn(c, 0.55)).connect(o);
+    chainNodes(erosion(c, i, t0, s, 0.0006), ws, biq(c, 'peaking', 1800, 1.2, 3), gn(c, 0.45), o); return o; }
 };
 function baseChain(c, key, sum, st){
   let n;
@@ -688,7 +696,7 @@ function buildSlot(c, key, out, t0, live, sendBus, ignoreMute, liveEdit){
   const st = ES[key], stops = [], sum = gn(c, 1);
   const o = src(c, st.raw, t0, stops), origG = gn(c, 1); o.connect(origG).connect(sum);
   /* con la superficie toccata le tre catene suonano tutte in parallelo, così il dito può spostarsi senza ricostruire il grafo */
-  const ws0 = stWeights(st), vs = (st.pad ? ['A', 'B', 'C'] : (st.eff ? [st.eff] : [])).filter((v) => liveEdit || st.mix*(ws0[v] || 0) > 0.02), transGs = {};
+  const ws0 = stWeights(st), vs = (st.pad ? ['A', 'B', 'C'] : (st.eff ? [st.eff] : [])).filter((v) => liveEdit || st.mix*(ws0[v] || 0) > 0.05), transGs = {};
   for (const v of vs){ if (!st.proc[v]) continue; const s = src(c, st.proc[v], t0, stops), e = LIVE[key + '.' + v](c, s, t0, stops, st);
     transGs[v] = gn(c, 0); e.connect(transGs[v]).connect(sum); }
   setMixGains(st, origG, transGs, null);
@@ -715,16 +723,18 @@ function setMixGains(st, origG, transGs, c){ const ws = stWeights(st), key = EK.
    → compressore di colla → limitatore → clip di sicurezza.
    Il DynamicsCompressor del browser aggiunge da solo un guadagno di compensazione (0,6 × la riduzione a 0 dBFS):
    lo togliamo con un trim, così compressore e limitatore riducono i picchi senza alzare il livello. */
-const MASTER_HEADROOM = -6, MASTER_MAKEUP = 7;
+const MASTER_HEADROOM = -6, MASTER_MAKEUP = 5;
 function dyn(c, thr, ratio, knee, att, rel){ const cp = c.createDynamicsCompressor(); cp.threshold.value = thr; cp.ratio.value = ratio; cp.knee.value = knee; cp.attack.value = att; cp.release.value = rel;
   const makeup = 0.6*(-thr - (-thr)/ratio), out = gn(c, dB(-makeup)); cp.connect(out); return { i: cp, o: out }; }
 let SAFE = null;
 function safeClip(c){ const ws = c.createWaveShaper(); if (!SAFE){ const N = 4096, T = 0.8, M = 0.93; SAFE = new Float32Array(N);
     for (let k = 0; k < N; k++){ const x = k/(N - 1)*2 - 1, a = Math.abs(x); SAFE[k] = Math.sign(x)*(a <= T ? a : T + (M - T)*Math.tanh((a - T)/(M - T))); } }
-  ws.curve = SAFE; ws.oversample = '4x'; return ws; }
+  ws.curve = SAFE; ws.oversample = '2x'; return ws; }
 function buildAll(c, dest, keys, opts){
   irs(); opts = opts || {};
-  const glue = dyn(c, -22, 2.5, 8, 0.02, 0.25), lim = dyn(c, -3, 20, 0, 0.001, 0.08), clip = safeClip(c);
+  /* fine catena: compressore (−20 dB, 3:1) → +3 dB → limitatore (−3 dB, 20:1, rilascio 0,25 s: con 0,08 s
+     un picco forte faceva crollare il livello e il suono sembrava interrompersi) → clip morbido di sicurezza */
+  const glue = dyn(c, -20, 3, 8, 0.01, 0.25), lim = dyn(c, -3, 20, 0, 0.002, 0.25), clip = safeClip(c);
   chainNodes(glue.o, gn(c, dB(MASTER_MAKEUP)), lim.i); chainNodes(lim.o, clip, dest);
   const T = tempParams(M.temp), mg = gn(c, dB(M.vol)), ls = biq(c, 'lowshelf', 250, null, T.ls), hs = biq(c, 'highshelf', T.hf, null, T.hs), mIn = gn(c, dB(MASTER_HEADROOM));
   chainNodes(mIn, ls, hs, mg, glue.i);
@@ -773,8 +783,8 @@ function loadDemo(){ const pos = { tonica: { x: 0.5, y: 0.05 }, segnale: { x: 0.
 /* parametri del mix ricavati dalle figure */
 function params(k){ const st = S.layer[k];
   if (k === 'tonica'){ const m = st.ton.mult; return { gain: clamp(Math.pow(2, st.ton.ang/Math.PI), 0.25, 2), rate: Math.pow(m.reduce((a, b) => a*b, 1), 1/m.length) }; } // ruotare = volume, allungare un raggio = pitch
-  if (k === 'segnale') return { gain: Math.pow(st.seg.rB/112, 1.5), rate: 34.5/st.seg.rS };   // piccolo più grande = più lento e più grave
-  return { gain: st.sm.aV, rate: Math.pow(2, st.sm.aP - 1) };                                  // corda più tesa = più acuta
+  if (k === 'segnale') return { gain: Math.min(2, Math.pow(st.seg.rB/112, 1.5)), rate: 34.5/st.seg.rS };   // piccolo più grande = più lento e più grave
+  return { gain: clamp(st.sm.aV, 0, 2), rate: Math.pow(2, st.sm.aP - 1) };                                  // corda più tesa = più acuta
 }
 /* Suoni dei tasti dal prototipo v2, molto piano. Tacciono mentre si registra (il microfono li sentirebbe)
    e mentre la traccia suona, per non coprire l'ascolto. */
@@ -928,7 +938,8 @@ function drawPosture(sel, f){
   else if (!sel){ if (Math.floor(f/12) % 2 === 0) sitting(); else standing(); }
   else if (sel === 'cuscino') sitting(); else standing();
   const showSit = !!on.cushion, showStand = !!on.stand;
-  document.querySelectorAll('.opt').forEach((o) => o.classList.toggle('hint', !sel && (o.dataset.v === 'cuscino' ? showSit && !(REDUCED && showStand) : showStand && !(REDUCED && showSit))));
+  /* il riquadro della figura che compare lampeggia come REC, per due giri (cuscino, cono, cuscino, cono), poi basta */
+  document.querySelectorAll('.opt').forEach((o) => o.classList.toggle('hint', !sel && f < 48 && (o.dataset.v === 'cuscino' ? showSit && !(REDUCED && showStand) : showStand && !(REDUCED && showSit))));
   const css = '<defs><filter id="halo" x="-30%" y="-30%" width="160%" height="160%"><feMorphology operator="dilate" radius="1.4" in="SourceAlpha" result="d"/><feFlood flood-color="#FBFBF8"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>'
     + '<style>.fill{fill:currentColor;stroke:none}.eye{fill:#FBFBF8}.eyestroke{stroke:#FBFBF8}.lit .sep{filter:url(#halo)}</style>';
   let h = css + BG + '<g fill="none" stroke="#EAEAE5" color="#EAEAE5" stroke-linecap="round" stroke-linejoin="round">' + Object.keys(PARTS).map((k) => place(k, PARTS[k])).join('') + '</g>';
@@ -988,6 +999,7 @@ function goRec(){ const k = flowLayer(), st = S.layer[k], l = L[k]; show('rec');
   onFrame = () => { if (padFlash){ padFlash--; drawPad($('padc'), padF, l.c, padFlash % 2 ? 1 : 0, 0); } };
   recUI();
 }
+const ASK = { tonica: 'Che aspetto ha?', segnale: 'Che tinta conserva?', soundmark: 'Che cosa ti evoca?' };
 function recUI(){ const k = flowLayer(), st = S.layer[k], on = !!(REC && REC.on), ready = !!st.buf && !on;
   $('rtime').innerHTML = seg7('00:' + pad2(Math.floor(st.frac*REC_MS/1000)), 16);
   if (on) say('registro… premi REC per fermare'); else if (st.decoding) say('preparo il suono…');
@@ -996,7 +1008,7 @@ function recUI(){ const k = flowLayer(), st = S.layer[k], on = !!(REC && REC.on)
   $('pad').classList.toggle('wait', !ready);
   $('phint2').textContent = !st.buf ? (on ? 'sto registrando' : 'prima registra il suono') : (st.pad ? 'effetto impresso · AVANTI per proseguire' : 'muovi il dito sulla superficie, oppure AVANTI');
   kRec.classList.toggle('rec-on', on); kRec.classList.toggle('hint', !st.buf && !on && !st.decoding);
-  $('rprompt').textContent = st.buf && !on ? 'Muovi il dito sul quadrato qui sotto per imprimere l\'impressione. Come suona per te questo posto?' : L[k].prompt; $('pxRec').innerHTML = pix(on ? 'stop' : 'rec'); kRec.setAttribute('aria-label', on ? 'Ferma la registrazione' : 'Registra');
+  $('rprompt').textContent = st.buf && !on ? 'Muovi il dito sul quadrato qui sotto per lasciare l\'impressione sonora. ' + ASK[k] : L[k].prompt; $('pxRec').innerHTML = pix(on ? 'stop' : 'rec'); kRec.setAttribute('aria-label', on ? 'Ferma la registrazione' : 'Registra');
   keys(cur === 'rec', ready, ready, k === 'soundmark' ? 'MIX' : 'AVANTI'); }
 /* Registrazione come nel prototipo v2: MediaRecorder per il suono, un contesto audio a parte alla frequenza nativa
    del microfono per l'oscilloscopio (molti Android rifiutano di collegarlo a un contesto a 44,1 kHz).
