@@ -197,11 +197,12 @@ button.mrow:focus-visible{outline:2px solid var(--ton);outline-offset:-2px}
       </section>
 
       <!-- 6 · chiusura -->
-      <section class="scr" id="fine" hidden aria-labelledby="ftitle" style="align-items:center;justify-content:center;text-align:center;cursor:pointer">
-        <svg id="ftrack" viewBox="0 0 382 389" style="width:min(80%,42vh);flex:none" aria-hidden="true"></svg>
+      <section class="scr" id="fine" hidden aria-labelledby="ftitle" style="align-items:center;justify-content:center;text-align:center">
+        <svg id="ftrack" viewBox="0 0 382 389" style="width:min(80%,40vh);flex:none" aria-hidden="true"></svg>
         <h1 id="ftitle">Impressione<br>lasciata</h1>
-        <p class="txt" style="max-width:32ch">Ora suona sulla mappa dell'androne, nel punto in cui l'hai registrata, insieme a quelle degli altri.</p>
+        <p class="txt" id="fmsg" style="max-width:32ch" aria-live="polite"></p>
         <p class="txt" id="fnum" style="font-family:var(--mono);font-style:italic"></p>
+        <div style="display:flex;gap:18px;justify-content:center"><button type="button" id="fretry" class="tlink" style="text-decoration:underline" hidden>riprova l'invio</button><button type="button" id="frestart" class="tlink" style="text-decoration:underline">ricomincia</button></div>
       </section>
     </div>
 
@@ -1145,11 +1146,59 @@ $('track').addEventListener('keydown', (e) => { if (!isPlaying() && e.key !== 'T
   if (PLAY) PLAY.keys.forEach(engApply); readouts(); });
 
 /* ======================= 6 · CHIUSURA ======================= */
-function goFine(){ show('fine'); keys(false, false, false);
+/* ======================= 6 · CHIUSURA E INVIO ALLA MAPPA =======================
+   LASCIA rende il mix delle sole tracce accese con il motore del v2 (effetti impressi, volume e pitch delle figure),
+   lo codifica in WAV e lo manda al server della mappa insieme a postura, posizione e forma delle figure.
+   Il server si indica una volta con ?server=https://indirizzo (resta salvato sul telefono);
+   se la pagina è servita direttamente dal server, usa lo stesso indirizzo. */
+const SERVER = (() => { let q = null; try { q = new URLSearchParams(location.search).get('server'); } catch (e) {}
+  try { if (q){ localStorage.setItem('impressione-server', q); return q.replace(/\/+$/, ''); } const s = localStorage.getItem('impressione-server'); if (s) return s; } catch (e) { if (q) return q.replace(/\/+$/, ''); }
+  return /^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname) ? location.origin : ''; })();
+const MIX_SEC = 20;
+async function renderImpression(){
+  const keys3 = KEYS.filter((k) => MIXON[k] && ES[E2[k]].raw); if (!keys3.length) return null;
+  keys3.forEach((k) => { engSetPad(k, S.layer[k].pad); if (S.layer[k].pad) engPrepare(k); });
+  const oc = new OfflineAudioContext(2, MIX_SEC*SR, SR), bus = oc.createGain(); bus.connect(oc.destination);
+  const g = buildAll(oc, bus, keys3.map((k) => E2[k]), { ignoreMute: true });
+  keys3.forEach((k) => { const Lv = g.live[E2[k]], st = ES[E2[k]], p = params(k); setMixGains(st, Lv.origG, Lv.transGs, null);
+    Lv.track.gain.value = trackGain(st)*p.gain; Lv.srcs.forEach((n) => { n.playbackRate.value = p.rate; }); });
+  bus.gain.setValueAtTime(0, 0); bus.gain.linearRampToValueAtTime(1, 0.6); bus.gain.setValueAtTime(1, MIX_SEC - 2); bus.gain.linearRampToValueAtTime(0, MIX_SEC);
+  return oc.startRendering();
+}
+/* WAV a 16 bit, dal prototipo v2 */
+function wav(buf){ const n = buf.length, ch = buf.numberOfChannels, ab = new ArrayBuffer(44 + n*ch*2), v = new DataView(ab), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n*ch*2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, SR, true); v.setUint32(28, SR*ch*2, true); v.setUint16(32, ch*2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n*ch*2, true);
+  const d = []; for (let c = 0; c < ch; c++) d.push(buf.getChannelData(c)); let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++){ const s = Math.max(-1, Math.min(1, d[c][i])); v.setInt16(o, s < 0 ? s*0x8000 : s*0x7FFF, true); o += 2; } return new Uint8Array(ab); }
+function b64(u8){ let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function impressionMeta(){ const geo = KEYS.map((k) => S.layer[k].geo).find((g) => g) || null, layers = {};
+  KEYS.forEach((k) => { const l = S.layer[k]; if (!l.buf) return;
+    layers[k] = { on: !!MIXON[k], frac: l.frac, pad: l.pad, fig: k === 'tonica' ? { ang: l.ton.ang, mult: l.ton.mult } : (k === 'segnale' ? { rB: l.seg.rB, rS: l.seg.rS } : { aV: l.sm.aV, aP: l.sm.aP }) }; });
+  return { post: S.post, geo, layers, dur: MIX_SEC }; }
+let lastWav = null, sending = false;
+async function sendImpression(){
+  const msg = $('fmsg'), num = $('fnum'), retry = $('fretry'); retry.hidden = true;
+  if (S.demo){ msg.textContent = 'Questa è la dimostrazione: niente viene inviato alla mappa.'; num.textContent = ''; return; }
+  if (!SERVER){ msg.textContent = 'Nessun server della mappa indicato: l\'impressione resta su questo telefono.'; num.textContent = 'apri il link con ?server= per collegarlo'; return; }
+  if (sending) return; sending = true;
+  try {
+    msg.textContent = 'Preparo il suono…'; num.textContent = '';
+    if (!lastWav){ const buf = await renderImpression(); if (!buf) throw new Error('nessuna traccia accesa'); lastWav = b64(wav(buf)); }
+    msg.textContent = 'Invio alla mappa…';
+    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 60000);
+    const r = await fetch(SERVER + '/api/impressioni', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ meta: impressionMeta(), wav: lastWav }), signal: ctrl.signal });
+    clearTimeout(to); if (!r.ok) throw new Error('il server ha risposto ' + r.status);
+    const j = await r.json(); SFX.play('done');
+    msg.textContent = 'Ora suona sulla mappa dell\'androne, ' + (impressionMeta().geo ? 'nel punto in cui l\'hai registrata' : 'vicino all\'androne (la posizione non è arrivata)') + ', insieme a quelle degli altri.';
+    num.textContent = 'impressione n. ' + j.id + ' · ' + (S.post || '');
+  } catch (e) { SFX.play('error'); msg.textContent = 'Non sono riuscito a mandarla alla mappa (' + (e.name === 'AbortError' ? 'tempo scaduto' : e.message) + ').'; num.textContent = ''; retry.hidden = false; }
+  sending = false;
+}
+function goFine(){ show('fine'); keys(false, false, false); lastWav = null;
   const ft = makeTrack($('ftrack'), () => S.layer); ft.render(0, null, false, Object.assign({}, MIXON));
-  $('fnum').textContent = 'impressione n. 25 · ' + (S.post || '') + ' · tocca per ricominciare';
-  onFrame = null; }
-$('fine').addEventListener('click', () => { KEYS.forEach((k) => { S.layer[k] = freshLayer(); }); S.post = null; document.querySelectorAll('.opt').forEach((o) => o.setAttribute('aria-pressed', 'false')); $('phint').textContent = 'scegli una forma'; show('tut'); tutGo(0); });
+  onFrame = null; sendImpression(); }
+$('fretry').addEventListener('click', () => sendImpression());
+$('frestart').addEventListener('click', () => { if (sending) return; KEYS.forEach((k) => { S.layer[k] = freshLayer(); ES[E2[k]].raw = null; ES[E2[k]].pad = null; ES[E2[k]].eff = null; }); S.post = null; S.demo = false; lastWav = null; document.querySelectorAll('.opt').forEach((o) => o.setAttribute('aria-pressed', 'false')); $('phint').textContent = 'scegli una forma'; show('tut'); tutGo(0); });
 
 window.addEventListener('resize', () => { if (cur === 'rec'){ drawPad($('padc'), padF, L[flowLayer()].c, 0, 0); drawScope($('scope'), null, null); } });
 
