@@ -154,11 +154,11 @@ button.mrow:focus-visible{outline:2px solid var(--ton);outline-offset:-2px}
       <section class="scr" id="post" hidden aria-labelledby="ptitle">
         <div class="head"><span>Prima di cominciare</span><span class="cnt" id="pcnt"></span></div>
         <h2 id="ptitle">Come ascolti?</h2>
-        <p class="txt">Lo scegli una volta sola. La forma ti dà uno strumento e ti segue fino alla mappa.</p>
+        <p class="txt">Determina il modo in cui ti collochi nello spazio e nell’ascolto</p>
         <svg class="pstage" id="pstage" viewBox="0 6 172 210" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Un omino: seduto sul cuscino ascolta tutto intorno, in piedi porta il cono all'orecchio"></svg>
         <div class="opts" role="group" aria-label="Postura d'ascolto">
-          <button class="opt" type="button" data-v="cuscino" aria-pressed="false"><b>Cuscino</b><span>ti siedi, ascolti tutto intorno</span><span class="ins">→ pianoforte</span></button>
-          <button class="opt" type="button" data-v="cono" aria-pressed="false"><b>Cono</b><span>resti in piedi, ascolti in una direzione</span><span class="ins">→ corno</span></button>
+          <button class="opt" type="button" data-v="cuscino" aria-pressed="false"><b>Cuscino</b><span>ti siedi, ascolti tutto intorno</span><span class="ins">→ meditativo</span></button>
+          <button class="opt" type="button" data-v="cono" aria-pressed="false"><b>Cono</b><span>resti in piedi, ascolti in una direzione</span><span class="ins">→ dinamico</span></button>
         </div>
         <div class="foot"><span id="phint">scegli una forma</span></div>
       </section>
@@ -238,7 +238,7 @@ const L = {
     edges: { r: 'una percussione', t: 'un fiato', l: 'una corda', b: 'originale' } },
   soundmark: { n: 3, name: 'Soundmark', c: '#E0532C',
     def: 'È il suono che c\'è solo qui e che dà al luogo la sua identità, come il rintocco del Big Ben a Londra.',
-    prompt: 'Registra il suono che riconosceresti a occhi chiusi come di qui.',
+    prompt: 'Registra il suono che per te rende questo posto unico.',
     edges: { r: 'una strana nostalgia', t: 'una sincera curiosità', l: 'qualche tipo di fastidio', b: 'originale' } }
 };
 const POST = { cuscino: { ins: 'pianoforte' }, cono: { ins: 'corno' } };
