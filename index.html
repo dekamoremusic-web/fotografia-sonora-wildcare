@@ -158,7 +158,7 @@ button.mrow:focus-visible{outline:2px solid var(--ton);outline-offset:-2px}
         <div class="head"><span>Prima di cominciare</span><span class="cnt" id="pcnt"></span></div>
         <h2 id="ptitle">Come ascolti?</h2>
         <p class="txt">Determina il modo in cui ti collochi nello spazio e nell’ascolto</p>
-        <svg class="pstage" id="pstage" viewBox="0 6 172 210" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Un omino: seduto sul cuscino ascolta tutto intorno, in piedi porta il cono all'orecchio"></svg>
+        <svg class="pstage" id="pstage" viewBox="0 22 172 176" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Un cuscino e un cono nello stesso spazio: col cuscino si ascolta tutto intorno, col cono in una direzione"></svg>
         <div class="opts" role="group" aria-label="Postura d'ascolto">
           <button class="opt" type="button" data-v="cuscino" aria-pressed="false"><b>Cuscino</b><span>ti siedi, ascolti tutto intorno</span><span class="ins">→ meditativo</span></button>
           <button class="opt" type="button" data-v="cono" aria-pressed="false"><b>Cono</b><span>resti in piedi, ascolti in una direzione</span><span class="ins">→ dinamico</span></button>
@@ -874,78 +874,54 @@ function tutFrame(f){
 $('tut').addEventListener('click', (e) => { if (e.target.id === 'tskip'){ e.stopPropagation(); ac(); SFX.play('next'); goPost(); return; } ac(); if (tStep === 0 && !SFX._booted){ SFX._booted = 1; SFX.play('boot'); } else SFX.play(tStep < TUT.length - 1 ? 'blip' : 'next'); if (tStep < TUT.length - 1) tutGo(tStep + 1); else goPost(); });
 
 /* ======================= 2 · POSTURA ======================= */
-/* cuscino e cono disegnati a tratto come le figure: si tracciano a scatti, il cuscino si schiaccia quando ti siedi,
-   il cono manda tre onde come i cerchi del segnale */
-/* Cuscino e cono stanno nello stesso piccolo spazio, disegnati vicini come su un Game & Watch:
-   tutte le posizioni sono stampate in grigio e a turno se ne accendono alcune. Il cuscino ha due posizioni
-   (normale e schiacciato), il cono tre onde che si accendono in sequenza. */
-/* Lo stesso omino in due posizioni, disegnato come una sagoma LCD da Game & Watch: tutte le posizioni sono
-   stampate in grigio e a turno se ne accendono alcune. A destra è seduto sul cuscino e ascolta tutto intorno;
-   a sinistra è in piedi e porta il cono all'orecchio come un cornetto acustico: le onde entrano nel cono. */
-function cushionD(q){ const top = 112 + 6*q, bot = 132, l = 124, r = 184, mid = (top + bot)/2, c = 5 + 3*q;
-  return 'M' + l + ' ' + top + ' Q154 ' + (top + c) + ' ' + r + ' ' + top + ' Q' + (r - c) + ' ' + mid + ' ' + r + ' ' + bot + ' Q154 ' + (bot - c) + ' ' + l + ' ' + bot + ' Q' + (l + c) + ' ' + mid + ' ' + l + ' ' + top + ' Z'; }
-function arc(cx, cy, r, a0, a1){ a0 = a0 == null ? -0.8 : a0; a1 = a1 == null ? 0.8 : a1; return 'M' + (cx + r*Math.cos(a0)) + ' ' + (cy + r*Math.sin(a0)) + ' A' + r + ' ' + r + ' 0 0 1 ' + (cx + r*Math.cos(a1)) + ' ' + (cy + r*Math.sin(a1)); }
-/* Omino originale in stile cartone anni Trenta: sagoma nera piena, testa tonda con occhi a spicchio,
-   un grande orecchio, corpo a palla, braccia a tubo con mani tonde, scarpe ovali.
-   Braccia e gambe hanno un sottile bordo color carta (classe sep), così restano staccate dal corpo e la figura si legge bene. */
-const B = (cx, cy, rx, ry) => '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" class="fill"/>';
-const LIMB = (d, w) => '<path d="' + d + '" stroke-width="' + (w || 6.5) + '"/>';
-const SEP = (x) => '<g class="sep">' + x + '</g>';
-function head(cx, cy){
-  const eye = (x) => '<ellipse cx="' + x + '" cy="' + (cy - 2) + '" rx="2.5" ry="3.8" class="eye"/><path d="M' + (x + 0.4) + ' ' + (cy - 2) + ' l2.1 -1.2 a2.5 3.8 0 0 1 0 2.6 z" class="fill"/>';
-  const ear = (x, ix) => B(x, cy + 1, 4.6, 6.6) + '<ellipse cx="' + ix + '" cy="' + (cy + 1) + '" rx="1.5" ry="3.1" class="eye"/>';
-  return B(cx, cy, 13, 12.5) + ear(cx + 13, cx + 13.6) + ear(cx - 13, cx - 13.6) + eye(cx - 2.5) + eye(cx + 4.5)
-    + '<path d="M' + (cx - 1) + ' ' + (cy + 6) + ' q3 2.6 6 0" stroke-width="1.6" class="eyestroke"/>'; }
-/* sfondo stampato, come le parti colorate fisse degli schermi Game & Watch: l'androne della SMS Rifredi,
-   un albero, il terreno a tratti. Non si accende e non si spegne. */
-const BG = '<g class="bg">'
-  // l'androne della SMS Rifredi: facciata con arco e finestre, in alto la terrazza con la ringhiera
-  + '<path d="M4 206 L4 112 L88 112 L88 206 L68 206 L68 176 Q68 156 46 156 Q24 156 24 176 L24 206 Z" fill="#E0532C"/>'
-  + '<path d="M2 113 L90 113" stroke="#E0532C" stroke-width="5"/><path d="M58 98 L88 98" stroke="#E0532C" stroke-width="2.6"/>' + [60, 67, 74, 81, 88].map((x) => '<path d="M' + x + ' 98 L' + x + ' 110" stroke="#E0532C" stroke-width="2.4"/>').join('')
-  + '<rect x="9" y="124" width="9" height="13" fill="#FBFBF8"/><rect x="74" y="124" width="9" height="13" fill="#FBFBF8"/>'
-  // albero sul marciapiede, a destra
-  + '<path d="M162 206 L162 134" stroke="#0FAE0B" stroke-width="4"/><path d="M148 120 q4 -10 12 -8 q6 -10 14 -2 q8 2 4 12 q6 6 -2 12 q-2 8 -12 6 q-8 6 -14 -2 q-8 -2 -6 -10 q-6 -6 4 -8 z" fill="#0FAE0B"/>'
-  // marciapiede e terreno a tratti
-  + '<path d="M0 206 L172 206" stroke="#E0532C" stroke-width="1.6"/>'
-  + [[2, 20], [92, 110], [118, 136], [146, 166]].map(([a, b]) => '<path d="M' + a + ' 212 q' + ((b - a)/4) + ' -5 ' + ((b - a)/2) + ' 0 t' + ((b - a)/2) + ' 0" stroke="#E0532C" stroke-width="3" fill="none" stroke-linecap="round"/>').join('')
-  + '</g>';
-const PARTS = {
-  // il cuscino è fermo; sopra, l'omino seduto alterna due pose: mani sulle ginocchia, poi una mano all'orecchio
-  cushion: '<path d="' + cushionD(0) + '" stroke-width="3.6"/>',
-  sitB: B(154, 99, 12, 13) + SEP(LIMB('M146 108 Q138 112 134 118') + B(130, 119, 7, 4)) + SEP(LIMB('M162 108 Q170 112 174 118') + B(178, 119, 7, 4))
-    + SEP(LIMB('M144 94 Q137 101 139 109', 5.5) + B(140, 110, 4.3, 4.3)),
-  armA: SEP(LIMB('M164 94 Q171 101 169 109', 5.5) + B(168, 110, 4.3, 4.3)),
-  armB: SEP(LIMB('M164 93 Q177 88 172 77', 5.5) + B(171, 75, 4.6, 4.6)),
-  sitH0: head(154, 72), sitH1: head(156, 73),
-  // onde intorno alla testa: ascolto diffuso
-  d0: '<path d="' + arc(155, 72, 22, -2.6, -1.9) + '" stroke-width="3"/>', d1: '<path d="' + arc(155, 72, 22, -1.5, -0.8) + '" stroke-width="3"/>',
-  d2: '<path d="' + arc(155, 72, 22, 2.5, 3.1) + '" stroke-width="3"/>', d3: '<path d="' + arc(155, 72, 29, -2.0, -1.2) + '" stroke-width="3"/>',
-  // in piedi, il cono portato all'orecchio come un cornetto acustico
-  stand: B(46, 78, 11, 14) + SEP(LIMB('M41 90 L38 115') + B(33, 118, 7.5, 4.2)) + SEP(LIMB('M51 90 L55 115') + B(60, 118, 7.5, 4.2))
-    + SEP(LIMB('M37 72 Q30 82 33 92', 5.5) + B(33, 94, 4.5, 4.5)) + head(46, 46) + SEP(LIMB('M54 70 Q66 66 70 55', 5.5) + B(71, 53, 4.5, 4.5)),
-  cone: '<path d="M61 44 L97 26 L97 68 L61 50 Z" class="fill"/><ellipse cx="97" cy="47" rx="5" ry="21" class="eye" stroke-width="3"/>',
-  w0: '<path d="' + arc(97, 47, 34) + '" stroke-width="3.6"/>', w1: '<path d="' + arc(97, 47, 24) + '" stroke-width="3.6"/>', w2: '<path d="' + arc(97, 47, 14) + '" stroke-width="3.6"/>'
-};
-const ACCENT = { w0: 1, w1: 1, w2: 1, d0: 1, d1: 1, d2: 1, d3: 1 };
-/* le due posizioni stanno in diagonale e quasi si toccano, come le pose stampate sullo schermo di un Game & Watch */
-const SITKEYS = { cushion: 1, sitB: 1, armA: 1, armB: 1, sitH0: 1, sitH1: 1, d0: 1, d1: 1, d2: 1, d3: 1 };
-/* l'omino seduto sta per terra sul cuscino, quello in piedi sulla terrazza dell'androne: tutti e due poggiano su qualcosa */
-const place = (k, svg) => '<g transform="translate(' + (SITKEYS[k] ? '-34 74' : '-14 -10') + ')">' + svg + '</g>';
+/* Solo i due strumenti, nello stesso spazio: si accende l'uno o l'altro, come le posizioni di un Game & Watch.
+   Sfondo stampato e minimo: un campo d'ascolto di quattro cerchi concentrici intorno al punto in cui ti metti,
+   divisi in segmenti come un display. Il campo è lo stesso per i due strumenti, cambia solo come si accende:
+   col cuscino gli archi si accendono interi, dall'esterno verso il centro (ascolti tutto intorno);
+   col cono si accende solo lo spicchio davanti alla sua bocca e le onde entrano nel cono (ascolti in una direzione). */
+const PC = [86, 110], RINGS = [84, 70, 55, 40], NSEG = 24, SEG = 2*Math.PI/NSEG;
+/* il cono: punta vicino al centro, bocca rivolta in alto a sinistra */
+const CTIP = [101, 92], CMOUTH = [70, 61], CDIR = Math.atan2(CMOUTH[1] - PC[1], CMOUTH[0] - PC[0]);
+const segPath = (r, k) => { const a0 = k*SEG + 0.06, a1 = (k + 1)*SEG - 0.06;
+  return 'M' + (PC[0] + r*Math.cos(a0)).toFixed(1) + ' ' + (PC[1] + r*Math.sin(a0)).toFixed(1) + ' A' + r + ' ' + r + ' 0 0 1 ' + (PC[0] + r*Math.cos(a1)).toFixed(1) + ' ' + (PC[1] + r*Math.sin(a1)).toFixed(1); };
+const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+const inBeam = (k) => angDiff((k + 0.5)*SEG, CDIR) < 0.42;
+/* l'arco più interno passa sotto il cono: davanti alla bocca non viene stampato */
+const segShown = (ri, k) => !(ri === 3 && inBeam(k));
+function coneShape(){ const dx = CMOUTH[0] - CTIP[0], dy = CMOUTH[1] - CTIP[1], L = Math.hypot(dx, dy), ux = dx/L, uy = dy/L, nx = -uy, ny = ux;
+  const P = (t, w) => [CTIP[0] + ux*t + nx*w, CTIP[1] + uy*t + ny*w], f = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+  const a = P(0, 2.4), b = P(0, -2.4), c1 = P(L*0.62, 5), m1 = P(L, 15), c2 = P(L*0.62, -5), m2 = P(L, -15);
+  const body = 'M' + f(a) + ' Q' + f(c1) + ' ' + f(m1) + ' L' + f(m2) + ' Q' + f(c2) + ' ' + f(b) + ' Z';
+  const rot = Math.atan2(uy, ux)*180/Math.PI, earpiece = P(-6, 0);
+  return { body, mouth: '<ellipse cx="' + CMOUTH[0] + '" cy="' + CMOUTH[1] + '" rx="4.2" ry="15" transform="rotate(' + rot.toFixed(1) + ' ' + CMOUTH[0] + ' ' + CMOUTH[1] + ')"/>',
+    ear: 'M' + f(P(0, 0)) + ' L' + f(earpiece) }; }
+const CONE = coneShape();
+/* il cuscino sta al centro del campo, con il bottone della trapuntatura */
+const CUSHION_D = 'M56 100 Q86 105 116 100 Q111 110 116 120 Q86 115 56 120 Q61 110 56 100 Z';
+const GHOST = '#EAEAE5', INK = '#111111', ACC = '#E0532C';
 function drawPosture(sel, f){
-  const on = {}, sitting = () => { const ear = (f % 12) >= 6; on.cushion = 1; on.sitB = 1; on[ear ? 'armB' : 'armA'] = 1; on[ear ? 'sitH1' : 'sitH0'] = 1; on['d' + (f % 4)] = 1; },
-    standing = () => { on.stand = 1; on.cone = 1; const w = f % 4; if (w < 3) on['w' + w] = 1; };   // le onde vanno verso l'orecchio
-  if (REDUCED){ if (sel !== 'cono'){ on.cushion = 1; on.sitB = 1; on.armA = 1; on.sitH0 = 1; } if (sel !== 'cuscino'){ on.stand = 1; on.cone = 1; on.w1 = 1; } }
-  else if (!sel){ if (Math.floor(f/12) % 2 === 0) sitting(); else standing(); }
-  else if (sel === 'cuscino') sitting(); else standing();
-  const showSit = !!on.cushion, showStand = !!on.stand;
+  /* quale strumento è acceso: scelto, oppure a turno ogni 1,5 s */
+  const show = sel || (Math.floor(f/12) % 2 === 0 ? 'cuscino' : 'cono'), both = REDUCED && !sel;
+  const lit = {};   // 'ri:k' → acceso
+  if (REDUCED){ if (show === 'cuscino' || both) for (let k = 0; k < NSEG; k++) if (segShown(1, k)) lit['1:' + k] = 1;
+    if (show === 'cono' || both) for (let k = 0; k < NSEG; k++) if (inBeam(k)) lit['0:' + k] = 1; }
+  else if (show === 'cuscino'){ const ri = f % 5; if (ri < 4) for (let k = 0; k < NSEG; k++) if (segShown(ri, k)) lit[ri + ':' + k] = 1; }
+  else { const ri = f % 4; if (ri < 3) for (let k = 0; k < NSEG; k++) if (inBeam(k)) lit[ri + ':' + k] = 1; }
+  const cushionOn = show === 'cuscino' || both, coneOn = show === 'cono' || both;
   /* il riquadro della figura che compare lampeggia come REC, per due giri (cuscino, cono, cuscino, cono), poi basta */
-  document.querySelectorAll('.opt').forEach((o) => o.classList.toggle('hint', !sel && f < 48 && (o.dataset.v === 'cuscino' ? showSit && !(REDUCED && showStand) : showStand && !(REDUCED && showSit))));
-  const css = '<defs><filter id="halo" x="-30%" y="-30%" width="160%" height="160%"><feMorphology operator="dilate" radius="1.4" in="SourceAlpha" result="d"/><feFlood flood-color="#FBFBF8"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>'
-    + '<style>.fill{fill:currentColor;stroke:none}.eye{fill:#FBFBF8}.eyestroke{stroke:#FBFBF8}.lit .sep{filter:url(#halo)}</style>';
-  let h = css + BG + '<g fill="none" stroke="#EAEAE5" color="#EAEAE5" stroke-linecap="round" stroke-linejoin="round">' + Object.keys(PARTS).map((k) => place(k, PARTS[k])).join('') + '</g>';
-  h += '<g class="lit" fill="none" stroke-linecap="round" stroke-linejoin="round">';
-  Object.keys(PARTS).forEach((k) => { if (!on[k]) return; const c = ACCENT[k] ? '#E0532C' : '#111111'; h += '<g stroke="' + c + '" color="' + c + '">' + place(k, PARTS[k]) + '</g>'; });
-  $('pstage').innerHTML = h + '</g>';
+  document.querySelectorAll('.opt').forEach((o) => o.classList.toggle('hint', !sel && !REDUCED && f < 48 && o.dataset.v === show));
+  let h = '<g fill="none" stroke-linecap="butt">';
+  RINGS.forEach((r, ri) => { for (let k = 0; k < NSEG; k++){ if (!segShown(ri, k)) continue;
+    h += '<path d="' + segPath(r, k) + '" stroke="' + (lit[ri + ':' + k] ? ACC : GHOST) + '" stroke-width="3.4"/>'; } });
+  h += '</g>';
+  /* cuscino */
+  h += '<path d="' + CUSHION_D + '" fill="' + (cushionOn ? INK : 'none') + '" stroke="' + (cushionOn ? INK : GHOST) + '" stroke-width="2.4" stroke-linejoin="round"/>'
+    + '<circle cx="86" cy="110" r="1.8" fill="' + (cushionOn ? '#FBFBF8' : GHOST) + '"/>';
+  /* cono */
+  h += '<g stroke-linejoin="round" stroke-linecap="round"><path d="' + CONE.body + '" fill="' + (coneOn ? INK : '#FBFBF8') + '" stroke="' + (coneOn ? INK : GHOST) + '" stroke-width="2.4"/>'
+    + '<path d="' + CONE.ear + '" stroke="' + (coneOn ? INK : GHOST) + '" stroke-width="3"/>'
+    + CONE.mouth.replace('<ellipse', '<ellipse fill="#FBFBF8" stroke="' + (coneOn ? INK : GHOST) + '" stroke-width="2.4"') + '</g>';
+  $('pstage').innerHTML = h;
 }
 function goPost(){ clearTimeout(tTimer); show('post'); $('pcnt').innerHTML = seg7('0/3', 15); keys(false, false, !!S.post, 'AVANTI');
   onFrame = (f) => drawPosture(S.post, f); drawPosture(S.post, 0); }
